@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.30;
+
+/// @title AaveStrategyMock - Aave Strategy mock contract for KingYieldAggregator.
+/// @author Michealking (@BuildsWithKing).
+/**
+ * @notice Created on the 2nd of Dec, 2025.
+ *
+ * @dev Simple mock strategy that deposits, simulate yields via an accure() function, reports totalAssets(),
+ *         and a configurable APR (for testing rebalancing).
+ */
+
+/// @notice Imports the asset, strategy interface, types contract and shared utilities.
+import {IERC20} from "buildswithking-security/tokens/ERC20/interfaces/IERC20.sol";
+import {IStrategy} from "../interfaces/IStrategy.sol";
+import {StrategyTypes} from "../Types/StrategyTypes.sol";
+import {Utils} from "../Utils.sol";
+
+contract AaveStrategyMock is StrategyTypes, IStrategy, Utils {
+    // ======================================================= State Variables ======================================================
+    /// @notice Records the token's contract address.
+    IERC20 public immutable s_asset;
+
+    // ====================================================== Constructor ===========================================================
+    /// @notice Sets the asset's address, token's name and apr scaled at deployment.
+    /// @param _asset The token's contract address.
+    /// @param _aprScaled The strategy's APR scaled.
+    constructor(address _asset, uint256 _aprScaled) {
+        // Assign asset.
+        s_asset = IERC20(_asset);
+
+        // Assign the strategy's apr scaled.
+        s_aprScaled = _aprScaled;
+
+        // Assign the token's name.
+        s_name = "AAVE";
+
+        // Emit the event APRSet.
+        emit APRSet(msg.sender, _aprScaled);
+    }
+
+    // ===================================================== External Write Functions =====================================================
+    /// @notice Deposits token to the strategy.
+    /// @param amount The amount of token deposited.
+    function deposit(uint256 amount) external override validateAmount(amount) {
+        // Transfer token from the caller into the strategy.
+        s_asset.transferFrom(msg.sender, address(this), amount);
+
+        // Increment the strategy's total asset.
+        unchecked {
+            s_totalAsset += amount;
+        }
+
+        // Emit the event Deposited.
+        emit Deposited(msg.sender, amount);
+    }
+
+    /// @notice Withdraws token from the strategy.
+    /// @param amount The amount to be withdrawn.
+    /// @return The amount withdrawn by the caller.
+    function withdraw(uint256 amount) external override validateAmount(amount) returns (uint256) {
+        /**
+         * If amount is less than or equal total asset, toWithdraw is equal amount,
+         *         if amount is greater than total asset, toWithdraw is equal total asset.
+         *
+         */
+        uint256 toWithdraw = amount <= s_totalAsset ? amount : s_totalAsset;
+
+        // Deduct `toWithdraw` from the total asset.
+        unchecked {
+            s_totalAsset -= toWithdraw;
+        }
+
+        // Transfer `toWithdraw` to the caller.
+        s_asset.transfer(msg.sender, toWithdraw);
+
+        // Emit the event Withdrawn.
+        emit Withdrawn(msg.sender, toWithdraw);
+
+        return toWithdraw;
+    }
+
+    /// @notice Helper for tests to simulate yield accumulation into the strategy.
+    /// @param amount The amount to be transferred.
+    function accrue(uint256 amount) external {
+        // For testing only: mint/send tokens into this contract to simulate yield.
+        s_asset.transferFrom(msg.sender, address(this), amount);
+
+        // Increment the strategy's total asset.
+        unchecked {
+            s_totalAsset += amount;
+        }
+    }
+
+    /// @notice Sets the strategy's APR.
+    /// @param _aprScaled The apr to be set.
+    function setAPR(uint256 _aprScaled) external {
+        s_aprScaled = _aprScaled;
+
+        // Emit the event APRSet.
+        emit APRSet(msg.sender, _aprScaled);
+    }
+
+    // =========================================================== External Read Functions ==============================================
+    /// @notice Returns the total assets currently managed by the strategy.
+    /// @return The total assets managed by the strategy.
+    function totalAssets() external view override returns (uint256) {
+        return s_totalAsset;
+    }
+
+    /// @notice Returns the current APR (scaled by 1e18) as reported by the strategy.
+    /// @return The current APR reported by the strategy.
+    function currentAPR() external view override returns (uint256) {
+        return s_aprScaled;
+    }
+
+    /// @notice Returns the strategy's name.
+    /// @return The strategy's name.
+    function name() external view returns (string memory) {
+        return s_name;
+    }
+}
