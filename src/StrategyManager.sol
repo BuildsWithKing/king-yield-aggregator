@@ -33,7 +33,7 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
     /// @notice Sets the king, admin, asset, and vault's address at deployment.
     /// @dev KingAccessControlLite is KingPausable's parent contract. KingCheckAddressLib internally checks for zero admin's address.
     /// @param _king The king's address.
-    /// @param _admin The admin's address.
+    /// @param _admin The strategy manager admin's address.
     /// @param _asset The asset's contract address.
     /// @param _vault The vault's address.
     constructor(address _king, address _admin, address _asset, address _vault) KingPausable(_king) {
@@ -44,7 +44,7 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         KingCheckAddressLib.ensureNonZero(_vault);
 
         // Assign the admin.
-        s_admin = _admin;
+        s_managerAdmin = _admin;
 
         // Call KingAccessControlLite internal `_grantRole` function.
         _grantRole(ADMIN_ROLE, _admin);
@@ -57,10 +57,10 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
     }
 
     // ======================================================== Modifier ============================================================
-    /// @notice Ensures only the vault and the rebalancer's contract address can call.
+    /// @notice Ensures only the vault and this contract address can call.
     modifier onlyAuthorized() {
-        // Revert if the caller is not the vault or the rebalancer's address.
-        if (msg.sender != s_vault && msg.sender != s_rebalancer) {
+        // Revert if the caller is not the vault or this contract address.
+        if (msg.sender != s_vault && msg.sender != address(this)) {
             revert UnauthorizedAccess(msg.sender);
         }
         _;
@@ -90,15 +90,15 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
     /// @param _admin The admin's address.
     function assignAdmin(address _admin) external onlyKing {
         // Return if the address is the current admin's address.
-        if (s_admin == _admin) {
+        if (s_managerAdmin == _admin) {
             return;
         }
 
         // Revoke the current admin's role.
-        _revokeRole(ADMIN_ROLE, s_admin);
+        _revokeRole(ADMIN_ROLE, s_managerAdmin);
 
         // Assign the new admin.
-        s_admin = _admin;
+        s_managerAdmin = _admin;
 
         // Call KingAccessControlLite internal `grantRole` function.
         _grantRole(ADMIN_ROLE, _admin);
@@ -111,19 +111,35 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         // Call the internal Library `ensureNonZero` function.
         KingCheckAddressLib.ensureNonZero(strategy);
 
-        // Used unchecked since overflow is impossible.
-        unchecked {
-            ++s_lifetimeStrategies;
+        // Revert if strategy is an EOA. 
+        if (strategy.code.length == 0) {
+            revert InvalidAddress(strategy);
         }
 
-        // Read lifetimeStrategies.
-        uint256 id = s_lifetimeStrategies;
+        // Assign newStrategy. 
+        IStrategy newStrategy = IStrategy(strategy);
 
-        // Store the strategy.
-        s_strategies[id] = IStrategy(strategy);
+        // Check if strategy already exists
+        uint256 length = s_lifetimeStrategies;
+        for (uint256 i; i <= length;) {
+            if (address(s_strategies[i]) == strategy) {
+                revert StrategyAlreadyExists(strategy);
+            }
+            unchecked {
+                ++i;
+            }
+        }
 
-        // Emit the event StrategyAdded.
-        emit StrategyAdded(id, strategy);
+        // Store the strategy
+        s_strategies[length] = newStrategy;
+
+        // Increment lifetimeStrategies counter. 
+        unchecked {
+            s_lifetimeStrategies = length + 1;
+        }
+
+        // Emit the event StrategyAdded. 
+        emit StrategyAdded(length + 1, strategy);
     }
 
     /// @notice Sets an active strategy. Callable only by the king and the admin.
@@ -132,6 +148,11 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         // Revert if id is greater than lifetime strategies. 
         if (id > s_lifetimeStrategies) {
             revert InvalidId(id);
+        }
+
+        // Return if id is already active. 
+        if(id == s_activeStrategyId) {
+            return;
         }
 
         // Read the old active strategy id.
@@ -172,8 +193,10 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         // Read the active strategy's id.
         IStrategy strategy = s_strategies[s_activeStrategyId];
 
-        // Caller must have approved this contract to transfer.
-        s_asset.transferFrom(msg.sender, address(strategy), amount);
+        /** Call the internal `_safeTransferFrom` helper function 
+        and transfer the amount from the caller to the strategy.
+        */
+        _safeTransferFrom(s_asset, msg.sender, address(strategy), amount);
 
         // Emit the event DepositedToStrategy.
         emit DepositedToStrategy(s_activeStrategyId, address(strategy), amount, msg.sender);
@@ -194,14 +217,14 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         // Read the active strategy's id.
         IStrategy strategy = s_strategies[s_activeStrategyId];
 
-        // Withdraw the amount from the strategy.
-        uint256 withdrawnAmount = strategy.withdraw(amount);
+        // Withdraw the entire balance from the strategy.
+        amount = strategy.withdrawAll();
 
-        // Transfer the withdrawn amount to the caller.
-        s_asset.transfer(msg.sender, withdrawnAmount);
+        // Call the internal `_safeTransfer` helper function and transfer the amount to the caller.
+        _safeTransfer(s_asset, msg.sender, amount);
 
         // Emit the event withdrawnFromStrategy.
-        emit WithdrawnFromStrategy(s_activeStrategyId, address(strategy), withdrawnAmount, msg.sender);
+        emit WithdrawnFromStrategy(s_activeStrategyId, address(strategy), amount, msg.sender);
     }
 
     /// @notice Rebalances asset from the current strategy id to the best strategy id.
@@ -219,13 +242,16 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         }
 
         // Withdraw from the current strategy to the vault.
-        uint256 withdrawn = s_strategies[fromId].withdraw(type(uint256).max);
+        uint256 withdrawn = s_strategies[fromId].withdrawAll();
+
+        // Read the asset data and store in memory `asset`. 
+        IERC20 asset = s_asset;
 
         // Set the best strategy's id approval to zero. 
-        s_asset.approve(address(s_strategies[toId]), 0);
+        asset.approve(address(s_strategies[toId]), 0);
 
-        // Approve the withdrawn amount to best strategy id.
-        s_asset.approve(address(s_strategies[toId]), withdrawn);
+        // Approve the withdrawn amount to the best strategy id.
+        asset.approve(address(s_strategies[toId]), withdrawn);
 
         // Deposit asset to the best strategy.
         s_strategies[toId].deposit(withdrawn);

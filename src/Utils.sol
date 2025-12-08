@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
-/// @title Utils (Utility contract for KingYieldAggregator).
+/// @title Utils - Utility contract for KingYieldAggregator.
 /// @author Michealking (@BuildsWithKing).
 /**
  * @notice Created on the 24th of Nov, 2025.
@@ -11,9 +11,19 @@ pragma solidity ^0.8.30;
 
 /// @notice Imports KingClaimMistakenETH contract.
 import {KingClaimMistakenETH} from "buildswithking-security/access/guards/KingClaimMistakenETH.sol";
+import {IERC20} from "buildswithking-security/tokens/ERC20/interfaces/IERC20.sol";
 
 abstract contract Utils is KingClaimMistakenETH {
     // ================================================= Custom Errors ===========================================
+    /// @notice Thrown for zero amount input.
+    /// @dev Thrown when a caller inputs zero as amount. 
+    error ZeroAmount();
+
+    /// @notice Thrown for failed token transfers. 
+    /// @dev Thrown when a caller's deposit / withdrawal fails. 
+    /// @param amount The amount of token to be transferred.
+    error TokenTransferFailed(uint256 amount);
+
     /// @notice Thrown for insufficient shares balance.
     /// @dev Thrown when a caller tries withdrawing shares greater than their shares balance.
     /// @param userShares The user's shares.
@@ -32,8 +42,7 @@ abstract contract Utils is KingClaimMistakenETH {
 
     /// @notice Thrown for zero shares input.
     /// @dev Thrown when a caller input's zero as the shares.
-    /// @param shares The zero shares input.
-    error ZeroSharesInput(uint256 shares);
+    error ZeroSharesInput();
 
     /// @notice Thrown for invalid id.
     /// @dev Thrown when the king or admin inputs an invalid id.
@@ -48,9 +57,14 @@ abstract contract Utils is KingClaimMistakenETH {
     /// @dev Thrown when there's no strategy on the strategy manager. 
     error ZeroStrategies();
 
+    /// @notice Thrown for an already existing strategy. 
+    /// @dev Thrown when the king or admin tries adding an already existing strategy. 
+    /// @param strategy The existing strategy's address. 
+    error StrategyAlreadyExists(address strategy);
+
     /// @notice Thrown for unauthorized access.
     /// @dev Thrown when a user or a contract tries performing only vault operation.
-    /// @dev caller The caller's address.
+    /// @param caller The caller's address.
     error UnauthorizedAccess(address caller);
 
     /// @notice Thrown for active rebalancer's cool down. 
@@ -59,13 +73,38 @@ abstract contract Utils is KingClaimMistakenETH {
 
     // =============================================== Modifier ==================================================
     /// @notice Ensures non-zero amount.
-    /// @dev Custom error `AmountTooLow` inherited from `KingClaimMistakenETH`.
     /// @param amount The amount to be validated.
     modifier validateAmount(uint256 amount) {
         // Revert if `amount` is equal to zero.
         if (amount == 0) {
-            revert AmountTooLow();
+            revert ZeroAmount();
         }
         _;
+    }
+
+    // ================================================ Internal Helper Functions =================================
+    /// @notice Ensures safe token transfers to prevent token loss. 
+    /// @param token The token's contract address. 
+    /// @param to The receiver's address. 
+    /// @param amount The amount of token to be transferred. 
+    function _safeTransfer(IERC20 token, address to, uint256 amount) internal {
+        // Revert if token `transfer` fails. 
+        (bool success, bytes memory data) = address(token).call(abi.encodeWithSelector(token.transfer.selector, to, amount)); 
+        if(!success || data.length != 0 && !abi.decode(data, (bool))) {
+            revert TokenTransferFailed(amount);
+        }
+    }
+
+    /// @notice Ensures safe token transfer from owner to spender. 
+    /// @param token The token's contract address. 
+    /// @param from The owner's address. 
+    /// @param to The spender's address. 
+    /// @param amount The amount of token to be transferred. 
+    function _safeTransferFrom(IERC20 token, address from, address to, uint256 amount) internal {
+        // Revert if token `transferFrom` fails. 
+        (bool success, bytes memory data) = address(token).call(abi.encodeWithSelector(token.transferFrom.selector, from, to, amount)); 
+        if(!success || data.length != 0 && !abi.decode(data, (bool))) {
+            revert TokenTransferFailed(amount);
+        }
     }
 }

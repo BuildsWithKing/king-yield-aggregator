@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
-/// @title ManagerTypes (Types contract for Strategy Manager).
+/// @title ManagerTypes - Types contract for Strategy Manager.
 /// @author Michealking (@BuildsWithKing).
 /**
  * @notice Created on the 24th of Nov, 2025.
@@ -10,8 +10,8 @@ pragma solidity ^0.8.30;
  */
 abstract contract ManagerTypes {
     // =================================== State Variables ====================================
-    /// @notice Records the admin's address.
-    address public s_admin;
+    /// @notice Records the strategy manager admin's address.
+    address public s_managerAdmin;
 
     /// @notice Records the admin's role.
     bytes32 public constant ADMIN_ROLE = keccak256("ADMIN_ROLE");

@@ -4,15 +4,13 @@ pragma solidity ^0.8.30;
 /// @title Rebalancer - Rebalancer for KingYieldAggregator. 
 /// @author Michealking (@BuildsWithKing)
 /// @notice Rebalances funds across multiple strategies to maximize APR automatically.
-/// @dev Fully integrated with VaultCore and StrategyManager, Uses safe approvals and King-style access control.
+/// @dev Fully integrated with StrategyManager and King-style access control.
 
 /** @notice Created on the 4th of Dec, 2025. 
 
-            Imports the asset's interface, vaultcore, strategymanager, 
+            Imports the strategymanager, 
             kingpausable, shared utilities contracts and non-zero address library. 
 */
-import {IERC20} from "buildswithking-security/tokens/ERC20/interfaces/IERC20.sol";
-import {VaultCore} from "./VaultCore.sol";
 import {StrategyManager} from "./StrategyManager.sol";
 import {KingPausable} from "buildswithking-security/access/extensions/KingPausable.sol";
 import {Utils} from "./Utils.sol";
@@ -20,14 +18,8 @@ import {KingCheckAddressLib} from "buildswithking-security/access/utils/KingChec
 
 contract Rebalancer is Utils, KingPausable {
     // ========================================== State Variables ==========================================
-    /// @notice Records the vault's contract address.
-    VaultCore public immutable s_vault;
-
     /// @notice Records the strategy manager's contract address.
     StrategyManager public immutable s_manager;
-
-    /// @notice Records the asset's contract address.
-    IERC20 public immutable s_asset;
 
     /// @notice Records the admin's address.
     address public s_admin;
@@ -54,22 +46,14 @@ contract Rebalancer is Utils, KingPausable {
     event Rebalanced(uint256 indexed fromStrategy, uint256 indexed toStrategy, uint256 rebalancedAt);
 
     // =========================================== Constructor ===============================================
-    /// @notice Sets the king, admin, vault, manager and asset address at deployment.
+    /// @notice Sets the king, admin, and manager address at deployment.
     /// @dev KingAccessControlLite is KingPausable's parent contract. KingCheckAddressLib internally checks for zero admin's address.
     /// @param _king The king's address.
     /// @param _admin The admin's address.
-    /// @param _vault The vault's contract address.
     /// @param _manager The strategy manager's contract address.
-    /// @param _asset The asset's contract address.
-    constructor(address _king, address _admin, address _vault, address _manager, address _asset) KingPausable(_king) {
-        // Call the internal Library `ensureNonZero` function.
-        KingCheckAddressLib.ensureNonZero(_vault);
-
+    constructor(address _king, address _admin, address _manager) KingPausable(_king) {
         // Call the internal Library `ensureNonZero` function.
         KingCheckAddressLib.ensureNonZero(_manager);
-
-        // Call the internal Library `ensureNonZero` function.
-        KingCheckAddressLib.ensureNonZero(_asset);
 
         // Assign the admin.
         s_admin = _admin;
@@ -79,12 +63,6 @@ contract Rebalancer is Utils, KingPausable {
 
         // Assign manager.
         s_manager = StrategyManager(payable(_manager));
-
-        // Assign asset.
-        s_asset = IERC20(_asset);
-
-        // Assign the vault's address.
-        s_vault = VaultCore(payable(_vault));
     }
 
     // ============================================= Internal Helper Functions ===============================

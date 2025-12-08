@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
-/// @title IStrategy (Strategy interface for KingYieldAggregator).
+/// @title IStrategy - Strategy interface for KingYieldAggregator.
 /// @author Michealking (@BuildsWithKing).
 /**
- * @notice Created on the 24th of Nov, 2025.
+ * @notice Created on the 23rd of Nov, 2025.
  *
  *  @dev  This is a common interface each strategy must implement.
  */
@@ -12,13 +12,11 @@ interface IStrategy {
     // ==================================================== External Write Functions ===================================
     /// @notice Deposits `amount` into the strategy.
     /// @param amount The `amount` to be deposited.
-
     function deposit(uint256 amount) external;
 
-    /// @notice Withdraws `amount` from the strategy to the caller.
-    /// @param amount The `amount` to be withdrawn.
+    /// @notice Withdraws the caller's entire balance.
     /// @return The actual withdrawn amount.
-    function withdraw(uint256 amount) external returns (uint256);
+    function withdrawAll() external returns (uint256);
 
     // ==================================================== External Read Functions ====================================
     /// @notice Returns the total assets currently managed by the strategy.

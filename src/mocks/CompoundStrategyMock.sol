@@ -42,13 +42,15 @@ contract CompoundStrategyMock is StrategyTypes, IStrategy, Utils {
     // ===================================================== External Write Functions =====================================================
     /// @notice Deposits token to the strategy.
     /// @param amount The amount of token deposited.
-    function deposit(uint256 amount) external override validateAmount(amount) {
-        // Transfer token from the caller into the strategy.
-        s_asset.transferFrom(msg.sender, address(this), amount);
+    function deposit(uint256 amount) external override validateAmount(amount) nonReentrant {
+        /** Call the internal `_safeTransferFrom` helper function 
+        and transfer the amount from the caller to the strategy.
+        */
+        _safeTransferFrom(s_asset, msg.sender, address(this), amount);
 
-        // Increment the strategy's total asset.
+        // Increment the strategy's total assets.
         unchecked {
-            s_totalAsset += amount;
+            s_totalAssets += amount;
         }
 
         // Emit the event Deposited.
@@ -56,23 +58,28 @@ contract CompoundStrategyMock is StrategyTypes, IStrategy, Utils {
     }
 
     /// @notice Withdraws token from the strategy.
-    /// @param amount The amount to be withdrawn.
     /// @return The amount withdrawn by the caller.
-    function withdraw(uint256 amount) external override validateAmount(amount) returns (uint256) {
+    function withdrawAll() external override nonReentrant returns (uint256) {
+        // Assign amount. 
+        uint256 amount;
+
+        // Set amount to caller's total token deposited. 
+        amount = totalDeposited[msg.sender];
+        
         /**
-         * If amount is less than or equal total asset, toWithdraw is equal amount,
-         *         if amount is greater than total asset, toWithdraw is equal total asset.
+         * If amount is less than or equal total assets, toWithdraw is equal amount,
+         *         if amount is greater than total assets, toWithdraw is equal total assets.
          *
          */
-        uint256 toWithdraw = amount <= s_totalAsset ? amount : s_totalAsset;
+        uint256 toWithdraw = amount <= s_totalAssets ? amount : s_totalAssets;
 
-        // Deduct `toWithdraw` from the total asset.
+        // Deduct `toWithdraw` from the total assets.
         unchecked {
-            s_totalAsset -= toWithdraw;
+            s_totalAssets -= toWithdraw;
         }
 
-        // Transfer `toWithdraw` to the caller.
-        s_asset.transfer(msg.sender, toWithdraw);
+        // Call the internal `_safeTransfer` helper function and transfer `toWithdraw` to the caller.
+        _safeTransfer(s_asset, msg.sender, toWithdraw);
 
         // Emit the event Withdrawn.
         emit Withdrawn(msg.sender, toWithdraw);
@@ -82,13 +89,13 @@ contract CompoundStrategyMock is StrategyTypes, IStrategy, Utils {
 
     /// @notice Helper for tests to simulate yield accumulation into the strategy.
     /// @param amount The amount to be transferred.
-    function accrue(uint256 amount) external {
+    function accrue(uint256 amount) external nonReentrant {
         // For testing only: mint/send tokens into this contract to simulate yield.
         s_asset.transferFrom(msg.sender, address(this), amount);
 
-        // Increment the strategy's total asset.
+        // Increment the strategy's total assets.
         unchecked {
-            s_totalAsset += amount;
+            s_totalAssets += amount;
         }
     }
 
@@ -105,7 +112,7 @@ contract CompoundStrategyMock is StrategyTypes, IStrategy, Utils {
     /// @notice Returns the total assets currently managed by the strategy.
     /// @return The total assets managed by the strategy.
     function totalAssets() external view override returns (uint256) {
-        return s_totalAsset;
+        return s_totalAssets;
     }
 
     /// @notice Returns the current APR (scaled by 1e18) as reported by the strategy.

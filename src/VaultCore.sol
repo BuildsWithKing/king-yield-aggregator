@@ -9,8 +9,6 @@ pragma solidity ^0.8.30;
  * @dev     This contracts handles users deposits, withdrawals and shares accounting.
  *
  *          Shares reflect both on-vault and deployed assets (if a `strategyManager` is set).
- *
- *          Inherits custom errors from KingClaimMistakenETH.
  */
 
 /// @notice Imports the asset interface, pause module, Types contract, shared utilities and non-zero address library.
@@ -21,7 +19,7 @@ import {Utils} from "./Utils.sol";
 import {KingCheckAddressLib} from "buildswithking-security/access/utils/KingCheckAddressLib.sol";
 
 interface IStrategyManager {
-    // ======================================================== External Write Function ============================================
+    // ======================================================== External Write Functions ============================================
     /// @notice Deposits `amount` into the active strategy.
     /// @param amount The amount of token to be deposited.
     function depositToActive(uint256 amount) external;
@@ -48,14 +46,14 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
     /// @notice Sets the king, admin and asset's address at deployment.
     /// @dev KingAccessControlLite is KingablePausable's parent contract. KingCheckAddressLib internally checks for zero admin's address.
     /// @param _king The king's address.
-    /// @param _admin The admin's address.
+    /// @param _admin The vault admin's address.
     /// @param _asset The asset's contract address.
     constructor(address _king, address _admin, address _asset) KingablePausable(_king) {
         // Call the internal Library `ensureNonZero` function.
         KingCheckAddressLib.ensureNonZero(_asset);
 
         // Assign the admin.
-        s_admin = _admin;
+        s_vaultAdmin = _admin;
 
         // Call KingAccessControlLite internal `_grantRole` function.
         _grantRole(ADMIN_ROLE, _admin);
@@ -92,7 +90,7 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
     function _convertToAssets(uint256 shares) internal view returns (uint256 assets) {
         // Revert if the caller inputs zero as the shares.
         if (shares == 0) {
-            revert ZeroSharesInput(shares);
+            revert ZeroSharesInput();
         }
 
         // Read the total assets.
@@ -114,7 +112,7 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
     function _withdraw(uint256 sharesAmount) internal nonReentrant whenActive returns (uint256 assetsOut) {
         // Revert if sharesAmount is equal to zero.
         if (sharesAmount == 0) {
-            revert AmountTooLow();
+            revert ZeroAmount();
         }
 
         // Read the caller's shares balance.
@@ -125,24 +123,21 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
             revert InsufficientShares(userShares);
         }
 
-        // Determine the caller's owned asset based on the current `totalAssets`.
-        uint256 tAssetsNow = totalAssets();
-
         // Calculate the caller's asset to be returned.
-        assetsOut = (tAssetsNow * sharesAmount) / s_totalShares;
+        assetsOut = _convertToAssets(sharesAmount);
 
         // Burn the caller's `sharesAmount`.
         // Unchecked was used since underflow can't occur here.
         unchecked {
             s_totalShares -= sharesAmount;
-        }
 
-        // Subtract sharesAmount from the caller's shares.
-        s_shares[msg.sender] = userShares - sharesAmount;
+            // Subtract sharesAmount from the caller's shares.
+            s_shares[msg.sender] = userShares - sharesAmount;
+        }
 
         /**
          * Ensure the vault has enough on-vault balance, if not,
-         *     the strategyManager should be able to fulfill by withdrawing from strategies.
+         * the strategyManager should be able to fulfill by withdrawing from strategies.
          */
         // Read the vault's balance.
         uint256 vaultBalance = s_asset.balanceOf(address(this));
@@ -156,8 +151,8 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
             }
         }
 
-        // Transfer the amount to the caller.
-        s_asset.transfer(msg.sender, assetsOut);
+        // Call the internal `_safeTransfer` helper function and transfer the amount to the caller.
+        _safeTransfer(s_asset, msg.sender, assetsOut);
 
         // Emit the event Withdrawn.
         emit Withdrawn(msg.sender, assetsOut, sharesAmount);
@@ -169,15 +164,15 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
     /// @param _admin The admin's address.
     function assignAdmin(address _admin) external onlyKing {
         // Return if the address is the current admin's address.
-        if (s_admin == _admin) {
+        if (s_vaultAdmin == _admin) {
             return;
         }
 
         // Revoke the current admin's role.
-        _revokeRole(ADMIN_ROLE, s_admin);
+        _revokeRole(ADMIN_ROLE, s_vaultAdmin);
 
         // Assign the new admin.
-        s_admin = _admin;
+        s_vaultAdmin = _admin;
 
         // Call KingAccessControlLite internal `grantRole` function.
         _grantRole(ADMIN_ROLE, _admin);
@@ -220,14 +215,19 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
         whenActive
         returns (uint256 mintedShares)
     {
-        // Read the vault's balance before the deposit.
-        uint256 balanceBefore = s_asset.balanceOf(address(this));
+        // Read the asset data and store in memory `asset`. 
+        IERC20 asset = s_asset;
 
-        // Transfer token from the caller to the vault.
-        s_asset.transferFrom(msg.sender, address(this), amount);
+        // Read the vault's balance before the deposit.
+        uint256 balanceBefore = asset.balanceOf(address(this));
+
+        /** Call the internal `_safeTransferFrom` helper function 
+        and transfer the amount from the caller to the vault.
+        */
+        _safeTransferFrom(asset, msg.sender, address(this), amount);
 
         // Calculate the actual amount of token received.
-        uint256 actualReceived = s_asset.balanceOf(address(this)) - balanceBefore;
+        uint256 actualReceived = asset.balanceOf(address(this)) - balanceBefore;
 
         // Read the strategy's total deployed funds.
         uint256 deployed = address(s_strategyManager) == address(0) ? 0 : s_strategyManager.totalDeployed();
@@ -256,7 +256,8 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
 
         // Deposit funds into the active strategy if strategy manager is not the zero address. 
         if(address(s_strategyManager) != address(0)) {
-            s_asset.approve(address(s_strategyManager), actualReceived);
+            asset.approve(address(s_strategyManager), 0);
+            asset.approve(address(s_strategyManager), actualReceived);
             s_strategyManager.depositToActive(actualReceived);
         }
 

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
-/// @title VaultTypes (Types contract for VaultCore).
+/// @title VaultTypes - Types contract for VaultCore.
 /// @author Michealking (@BuildsWithKing).
 /**
  * @notice Created on the 24th of Nov, 2025.
@@ -13,8 +13,8 @@ abstract contract VaultTypes {
     /// @notice Records the total number of shares.
     uint256 public s_totalShares;
 
-    /// @notice Records the admin's address.
-    address public s_admin;
+    /// @notice Records the vault admin's address.
+    address public s_vaultAdmin;
 
     /// @notice Records the admin's role.
     bytes32 public constant ADMIN_ROLE = keccak256("ADMIN_ROLE");
