@@ -10,22 +10,24 @@ pragma solidity ^0.8.30;
  *         and a configurable APR (for testing rebalancing).
  */
 
-/// @notice Imports the asset, strategy interface, types contract and shared utilities.
+/// @notice Imports the asset, pause module, strategy interface, types contract and shared utilities.
 import {IERC20} from "buildswithking-security/tokens/ERC20/interfaces/IERC20.sol";
+import {KingPausable} from "buildswithking-security/access/extensions/KingPausable.sol";
 import {IStrategy} from "../interfaces/IStrategy.sol";
 import {StrategyTypes} from "../Types/StrategyTypes.sol";
 import {Utils} from "../Utils.sol";
 
-contract AaveStrategyMock is StrategyTypes, IStrategy, Utils {
+contract AaveStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
     // ======================================================= State Variables ======================================================
     /// @notice Records the token's contract address.
     IERC20 public immutable s_asset;
 
     // ====================================================== Constructor ===========================================================
-    /// @notice Sets the asset's address, token's name and apr scaled at deployment.
+    /// @notice Sets the king, asset's address, token's name and apr scaled at deployment.
+    /// @dev Sets the contract deployer as the king.
     /// @param _asset The token's contract address.
     /// @param _aprScaled The strategy's APR scaled.
-    constructor(address _asset, uint256 _aprScaled) {
+    constructor(address _asset, uint256 _aprScaled) KingPausable(msg.sender) {
         // Assign asset.
         s_asset = IERC20(_asset);
 
@@ -42,10 +44,11 @@ contract AaveStrategyMock is StrategyTypes, IStrategy, Utils {
     // ===================================================== External Write Functions =====================================================
     /// @notice Deposits token to the strategy.
     /// @param amount The amount of token deposited.
-    function deposit(uint256 amount) external override validateAmount(amount) nonReentrant {
-        /** Call the internal `_safeTransferFrom` helper function 
-        and transfer the amount from the caller to the strategy.
-        */
+    function deposit(uint256 amount) external override validateAmount(amount) nonReentrant whenActive {
+        /**
+         * Call the internal `_safeTransferFrom` helper function
+         *     and transfer the amount from the caller to the strategy.
+         */
         _safeTransferFrom(s_asset, msg.sender, address(this), amount);
 
         // Increment the strategy's total assets.
@@ -58,14 +61,15 @@ contract AaveStrategyMock is StrategyTypes, IStrategy, Utils {
     }
 
     /// @notice Withdraws token from the strategy.
+    /// @param to The receiver's address.
     /// @return The amount withdrawn by the caller.
-    function withdrawAll() external override nonReentrant returns (uint256) {
-        // Assign amount. 
+    function withdrawAllTo(address to) external override nonReentrant whenActive returns (uint256) {
+        // Assign amount.
         uint256 amount;
 
-        // Set amount to caller's total token deposited. 
+        // Set amount to caller's total token deposited.
         amount = totalDeposited[msg.sender];
-        
+
         /**
          * If amount is less than or equal total assets, toWithdraw is equal amount,
          *         if amount is greater than total assets, toWithdraw is equal total assets.
@@ -78,20 +82,20 @@ contract AaveStrategyMock is StrategyTypes, IStrategy, Utils {
             s_totalAssets -= toWithdraw;
         }
 
-        // Call the internal `_safeTransfer` helper function and transfer `toWithdraw` to the caller.
-        _safeTransfer(s_asset, msg.sender, toWithdraw);
+        // Call the internal `_safeTransfer` helper function and transfer `toWithdraw` to the receiver's address.
+        _safeTransfer(s_asset, to, toWithdraw);
 
         // Emit the event Withdrawn.
-        emit Withdrawn(msg.sender, toWithdraw);
+        emit Withdrawn(msg.sender, to, toWithdraw);
 
         return toWithdraw;
     }
 
     /// @notice Helper for tests to simulate yield accumulation into the strategy.
     /// @param amount The amount to be transferred.
-    function accrue(uint256 amount) external {
+    function accrue(uint256 amount) external onlyKing {
         // For testing only: mint/send tokens into this contract to simulate yield.
-        s_asset.transferFrom(msg.sender, address(this), amount);
+        _safeTransferFrom(s_asset, msg.sender, address(this), amount);
 
         // Increment the strategy's total assets.
         unchecked {
@@ -101,7 +105,7 @@ contract AaveStrategyMock is StrategyTypes, IStrategy, Utils {
 
     /// @notice Sets the strategy's APR.
     /// @param _aprScaled The apr to be set.
-    function setAPR(uint256 _aprScaled) external {
+    function setAPR(uint256 _aprScaled) external onlyKing {
         s_aprScaled = _aprScaled;
 
         // Emit the event APRSet.

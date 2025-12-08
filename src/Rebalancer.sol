@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
-/// @title Rebalancer - Rebalancer for KingYieldAggregator. 
+/// @title Rebalancer - Rebalancer for KingYieldAggregator.
 /// @author Michealking (@BuildsWithKing)
 /// @notice Rebalances funds across multiple strategies to maximize APR automatically.
 /// @dev Fully integrated with StrategyManager and King-style access control.
 
-/** @notice Created on the 4th of Dec, 2025. 
-
-            Imports the strategymanager, 
-            kingpausable, shared utilities contracts and non-zero address library. 
-*/
+/**
+ * @notice Created on the 4th of Dec, 2025.
+ *
+ *             Imports the strategymanager,
+ *             kingpausable, shared utilities contracts and non-zero address library.
+ */
 import {StrategyManager} from "./StrategyManager.sol";
 import {KingPausable} from "buildswithking-security/access/extensions/KingPausable.sol";
 import {Utils} from "./Utils.sol";
@@ -27,7 +28,7 @@ contract Rebalancer is Utils, KingPausable {
     /// @notice Records the admin's role.
     bytes32 public constant REBALANCER_ADMIN = keccak256("REBALANCER_ADMIN");
 
-    /// @notice Records the last rebalanced timestamp. 
+    /// @notice Records the last rebalanced timestamp.
     uint256 public lastRebalance;
 
     /// @notice Records the minimum rebalance internal.
@@ -42,7 +43,7 @@ contract Rebalancer is Utils, KingPausable {
     /// @notice Emitted once rebalancing has occurred.
     /// @param fromStrategy The old strategy's address.
     /// @param toStrategy The new strategy's address.
-    /// @param rebalancedAt The rebalanced timestamp. 
+    /// @param rebalancedAt The rebalanced timestamp.
     event Rebalanced(uint256 indexed fromStrategy, uint256 indexed toStrategy, uint256 rebalancedAt);
 
     // =========================================== Constructor ===============================================
@@ -72,8 +73,8 @@ contract Rebalancer is Utils, KingPausable {
         // Read all strategies APR.
         uint256[] memory aprs = s_manager.strategyAPRs();
 
-        // Revert if there's no strategies. 
-        if(aprs.length == 0) {
+        // Revert if there's no strategies.
+        if (aprs.length == 0) {
             revert ZeroStrategies();
         }
 
@@ -127,17 +128,17 @@ contract Rebalancer is Utils, KingPausable {
     /// @notice Performs the rebalance to the strategy with the highest APR.
     /**
      * @dev Steps:
-              1. Check last rebalanced timestamp. 
+     *           1. Check last rebalanced timestamp.
      *        2. Ensure active strategy exists.
      *        3. Read the current strategy's Id.
      *        4. Read the best strategy's Id.
      *        5. If best strategy is the current strategy, exit.
      *        6. Call the `rebalanceFromTo` function in strategy manager.
-              7. Assign lastRebalance.
+     *           7. Assign lastRebalance.
      */
     function performRebalance() external onlyRole(REBALANCER_ADMIN) nonReentrant {
-        // Revert if the current time is less than the last rebalanced time plus the minimum interval. 
-        if(block.timestamp < lastRebalance + MIN_INTERVAL) {
+        // Revert if the current time is less than the last rebalanced time plus the minimum interval.
+        if (block.timestamp < lastRebalance + MIN_INTERVAL) {
             revert CooldownIsActive();
         }
 
@@ -150,13 +151,13 @@ contract Rebalancer is Utils, KingPausable {
         // Read the strategy with the best APR.
         uint256 bestStrategyId = _selectBestStrategy();
 
-        // Revert if the currentStrategyId is equal to zero. 
-        if(currentStrategyId == 0) {
+        // Revert if the currentStrategyId is equal to zero.
+        if (currentStrategyId == 0) {
             revert InvalidId(currentStrategyId);
         }
 
-        // Revert if the bestStrategyId is equal to zero. 
-        if(bestStrategyId == 0) {
+        // Revert if the bestStrategyId is equal to zero.
+        if (bestStrategyId == 0) {
             revert InvalidId(bestStrategyId);
         }
 
@@ -171,7 +172,7 @@ contract Rebalancer is Utils, KingPausable {
         // Call the `rebalanceFromTo` function in strategy manager.
         s_manager.rebalanceFromTo(currentStrategyId, bestStrategyId);
 
-        // Assign the lastRebalance. 
+        // Assign the lastRebalance.
         lastRebalance = block.timestamp;
 
         // Emit the event Rebalanced.

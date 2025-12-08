@@ -111,17 +111,17 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         // Call the internal Library `ensureNonZero` function.
         KingCheckAddressLib.ensureNonZero(strategy);
 
-        // Revert if strategy is an EOA. 
+        // Revert if strategy is an EOA.
         if (strategy.code.length == 0) {
             revert InvalidAddress(strategy);
         }
 
-        // Assign newStrategy. 
+        // Assign newStrategy.
         IStrategy newStrategy = IStrategy(strategy);
 
         // Check if strategy already exists
         uint256 length = s_lifetimeStrategies;
-        for (uint256 i; i <= length;) {
+        for (uint256 i = 1; i < length;) {
             if (address(s_strategies[i]) == strategy) {
                 revert StrategyAlreadyExists(strategy);
             }
@@ -133,25 +133,25 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         // Store the strategy
         s_strategies[length] = newStrategy;
 
-        // Increment lifetimeStrategies counter. 
+        // Increment lifetimeStrategies counter.
         unchecked {
             s_lifetimeStrategies = length + 1;
         }
 
-        // Emit the event StrategyAdded. 
+        // Emit the event StrategyAdded.
         emit StrategyAdded(length + 1, strategy);
     }
 
     /// @notice Sets an active strategy. Callable only by the king and the admin.
     /// @param id The strategy's id.
     function setActiveStrategy(uint256 id) external onlyRole(ADMIN_ROLE) {
-        // Revert if id is greater than lifetime strategies. 
+        // Revert if id is greater than lifetime strategies.
         if (id > s_lifetimeStrategies) {
             revert InvalidId(id);
         }
 
-        // Return if id is already active. 
-        if(id == s_activeStrategyId) {
+        // Return if id is already active.
+        if (id == s_activeStrategyId) {
             return;
         }
 
@@ -193,9 +193,10 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         // Read the active strategy's id.
         IStrategy strategy = s_strategies[s_activeStrategyId];
 
-        /** Call the internal `_safeTransferFrom` helper function 
-        and transfer the amount from the caller to the strategy.
-        */
+        /**
+         * Call the internal `_safeTransferFrom` helper function
+         *     and transfer the amount from the caller to the strategy.
+         */
         _safeTransferFrom(s_asset, msg.sender, address(strategy), amount);
 
         // Emit the event DepositedToStrategy.
@@ -218,7 +219,7 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         IStrategy strategy = s_strategies[s_activeStrategyId];
 
         // Withdraw the entire balance from the strategy.
-        amount = strategy.withdrawAll();
+        amount = strategy.withdrawAllTo(address(this));
 
         // Call the internal `_safeTransfer` helper function and transfer the amount to the caller.
         _safeTransfer(s_asset, msg.sender, amount);
@@ -231,23 +232,23 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
     /// @param fromId The current strategy's id.
     /// @param toId The best strategy's id.
     function rebalanceFromTo(uint256 fromId, uint256 toId) external onlyRebalancer whenActive nonReentrant {
-        // Revert if fromId is greater than lifetime strategies. 
-        if(fromId > s_lifetimeStrategies) {
+        // Revert if fromId is greater than lifetime strategies.
+        if (fromId > s_lifetimeStrategies) {
             revert InvalidId(fromId);
         }
 
-        // Revert if toId is greater than lifetime strategies. 
-        if(toId > s_lifetimeStrategies) {
+        // Revert if toId is greater than lifetime strategies.
+        if (toId > s_lifetimeStrategies) {
             revert InvalidId(toId);
         }
 
         // Withdraw from the current strategy to the vault.
-        uint256 withdrawn = s_strategies[fromId].withdrawAll();
+        uint256 withdrawn = s_strategies[fromId].withdrawAllTo(address(this));
 
-        // Read the asset data and store in memory `asset`. 
+        // Read the asset data and store in memory `asset`.
         IERC20 asset = s_asset;
 
-        // Set the best strategy's id approval to zero. 
+        // Set the best strategy's id approval to zero.
         asset.approve(address(s_strategies[toId]), 0);
 
         // Approve the withdrawn amount to the best strategy id.

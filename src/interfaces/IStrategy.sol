@@ -15,8 +15,9 @@ interface IStrategy {
     function deposit(uint256 amount) external;
 
     /// @notice Withdraws the caller's entire balance.
+    /// @param to The receiver's address.
     /// @return The actual withdrawn amount.
-    function withdrawAll() external returns (uint256);
+    function withdrawAllTo(address to) external returns (uint256);
 
     // ==================================================== External Read Functions ====================================
     /// @notice Returns the total assets currently managed by the strategy.

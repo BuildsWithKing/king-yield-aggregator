@@ -23,7 +23,7 @@ interface IStrategyManager {
     /// @notice Deposits `amount` into the active strategy.
     /// @param amount The amount of token to be deposited.
     function depositToActive(uint256 amount) external;
-    
+
     /// @notice Withdraws `amount` from the active strategy back to the caller.
     /// @param amount The amount of token to be withdrawn from the strategy.
     function withdrawFromActive(uint256 amount) external;
@@ -215,15 +215,16 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
         whenActive
         returns (uint256 mintedShares)
     {
-        // Read the asset data and store in memory `asset`. 
+        // Read the asset data and store in memory `asset`.
         IERC20 asset = s_asset;
 
         // Read the vault's balance before the deposit.
         uint256 balanceBefore = asset.balanceOf(address(this));
 
-        /** Call the internal `_safeTransferFrom` helper function 
-        and transfer the amount from the caller to the vault.
-        */
+        /**
+         * Call the internal `_safeTransferFrom` helper function
+         *     and transfer the amount from the caller to the vault.
+         */
         _safeTransferFrom(asset, msg.sender, address(this), amount);
 
         // Calculate the actual amount of token received.
@@ -254,8 +255,8 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
             s_shares[msg.sender] += mintedShares;
         }
 
-        // Deposit funds into the active strategy if strategy manager is not the zero address. 
-        if(address(s_strategyManager) != address(0)) {
+        // Deposit funds into the active strategy if strategy manager is not the zero address.
+        if (address(s_strategyManager) != address(0)) {
             asset.approve(address(s_strategyManager), 0);
             asset.approve(address(s_strategyManager), actualReceived);
             s_strategyManager.depositToActive(actualReceived);

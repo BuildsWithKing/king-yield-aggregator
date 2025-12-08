@@ -20,8 +20,8 @@ abstract contract StrategyTypes {
     uint256 internal s_aprScaled;
 
     // ====================================== Mapping =========================================
-    /// @notice Maps caller's address to the amount deposited. 
-    /// @dev Maps caller => amount deposited. 
+    /// @notice Maps caller's address to the amount deposited.
+    /// @dev Maps caller => amount deposited.
     mapping(address => uint256) public totalDeposited;
 
     // ====================================== Events ==========================================
@@ -32,8 +32,9 @@ abstract contract StrategyTypes {
 
     /// @notice Emitted once the strategy manager withdraws token from the strategy.
     /// @param manager The strategy manager's address.
+    /// @param to The receiver's address.
     /// @param amount The amount withdrawn.
-    event Withdrawn(address indexed manager, uint256 amount);
+    event Withdrawn(address indexed manager, address indexed to, uint256 amount);
 
     /// @notice Emitted once the strategy manager sets the APR.
     /// @param manager The strategy manager's address.
