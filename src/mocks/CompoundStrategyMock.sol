@@ -17,7 +17,7 @@ import {IStrategy} from "../interfaces/IStrategy.sol";
 import {StrategyTypes} from "../Types/StrategyTypes.sol";
 import {Utils} from "../Utils.sol";
 
-contract AaveStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
+contract CompoundStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
     // ======================================================= State Variables ======================================================
     /// @notice Records the token's contract address.
     IERC20 public immutable s_asset;
