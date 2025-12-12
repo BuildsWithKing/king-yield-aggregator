@@ -9,6 +9,8 @@ pragma solidity ^0.8.30;
  * @dev     This contracts handles users deposits, withdrawals and shares accounting.
  *
  *          Shares reflect both on-vault and deployed assets (if a `strategyManager` is set).
+ *
+ *             Inherits `InvalidAddress` custom errors from KingClaimMistakenETH.
  */
 
 /// @notice Imports the asset interface, pause module, Types contract, shared utilities and non-zero address library.
@@ -112,7 +114,7 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
     function _withdraw(uint256 sharesAmount) internal nonReentrant whenActive returns (uint256 assetsOut) {
         // Revert if sharesAmount is equal to zero.
         if (sharesAmount == 0) {
-            revert ZeroAmount();
+            revert ZeroSharesInput();
         }
 
         // Read the caller's shares balance.
@@ -188,12 +190,20 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
             revert InvalidAddress(_manager);
         }
 
-        // Read the old strategy manager's address.
-        address oldManager = address(s_strategyManager);
-
         // Return if the address is the current strategy manager's address.
         if (s_strategyManager == IStrategyManager(_manager)) {
             return;
+        }
+
+        // Read the old strategy manager's address.
+        address oldManager = address(s_strategyManager);
+
+        // Revert if the old manager still has deployed funds.
+        if (oldManager != address(0)) {
+            uint256 deployed = s_strategyManager.totalDeployed();
+            if (deployed > 0) {
+                revert MustWithdrawBeforeChange(deployed);
+            }
         }
 
         // Assign the strategy manager.
@@ -230,8 +240,11 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
         // Calculate the actual amount of token received.
         uint256 actualReceived = asset.balanceOf(address(this)) - balanceBefore;
 
+        // Read the strategy manager's address.
+        address manager = address(s_strategyManager);
+
         // Read the strategy's total deployed funds.
-        uint256 deployed = address(s_strategyManager) == address(0) ? 0 : s_strategyManager.totalDeployed();
+        uint256 deployed = manager == address(0) ? 0 : s_strategyManager.totalDeployed();
 
         // Assign the vault's total assets before by summing the vault balance before with the total deployed funds.
         uint256 tAssetsBefore = balanceBefore + deployed;
@@ -256,9 +269,9 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
         }
 
         // Deposit funds into the active strategy if strategy manager is not the zero address.
-        if (address(s_strategyManager) != address(0)) {
-            asset.approve(address(s_strategyManager), 0);
-            asset.approve(address(s_strategyManager), actualReceived);
+        if (manager != address(0)) {
+            asset.approve(manager, 0);
+            asset.approve(manager, actualReceived);
             s_strategyManager.depositToActive(actualReceived);
         }
 

@@ -22,8 +22,8 @@ contract Rebalancer is Utils, KingPausable {
     /// @notice Records the strategy manager's contract address.
     StrategyManager public immutable s_manager;
 
-    /// @notice Records the admin's address.
-    address public s_admin;
+    /// @notice Records the rebalancer admin's address.
+    address public s_rebalancerAdmin;
 
     /// @notice Records the admin's role.
     bytes32 public constant REBALANCER_ADMIN = keccak256("REBALANCER_ADMIN");
@@ -57,7 +57,7 @@ contract Rebalancer is Utils, KingPausable {
         KingCheckAddressLib.ensureNonZero(_manager);
 
         // Assign the admin.
-        s_admin = _admin;
+        s_rebalancerAdmin = _admin;
 
         // Call KingAccessControlLite internal `_grantRole` function.
         _grantRole(REBALANCER_ADMIN, _admin);
@@ -110,15 +110,15 @@ contract Rebalancer is Utils, KingPausable {
     /// @param _admin The admin's address.
     function assignAdmin(address _admin) external onlyKing {
         // Return if the address is the current admin's address.
-        if (s_admin == _admin) {
+        if (s_rebalancerAdmin == _admin) {
             return;
         }
 
         // Revoke the current admin's role.
-        _revokeRole(REBALANCER_ADMIN, s_admin);
+        _revokeRole(REBALANCER_ADMIN, s_rebalancerAdmin);
 
         // Assign the new admin.
-        s_admin = _admin;
+        s_rebalancerAdmin = _admin;
 
         // Call KingAccessControlLite internal `grantRole` function.
         _grantRole(REBALANCER_ADMIN, _admin);
@@ -128,7 +128,7 @@ contract Rebalancer is Utils, KingPausable {
     /// @notice Performs the rebalance to the strategy with the highest APR.
     /**
      * @dev Steps:
-     *           1. Check last rebalanced timestamp.
+     *        1. Check last rebalanced timestamp.
      *        2. Ensure active strategy exists.
      *        3. Read the current strategy's Id.
      *        4. Read the best strategy's Id.
@@ -159,11 +159,6 @@ contract Rebalancer is Utils, KingPausable {
         // Revert if the bestStrategyId is equal to zero.
         if (bestStrategyId == 0) {
             revert InvalidId(bestStrategyId);
-        }
-
-        // Return if the bestStrategyId is equal to the currentStrategyId.
-        if (bestStrategyId == currentStrategyId) {
-            return;
         }
 
         // Emit the event RebalancePlanned.

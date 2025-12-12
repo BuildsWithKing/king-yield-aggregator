@@ -22,6 +22,9 @@ abstract contract ManagerTypes {
     /// @notice Records the rebalancer's address.
     address public s_rebalancer;
 
+    /// @notice Records the rebalancer's state.
+    bool public s_rebalanceStatus;
+
     /// @notice Records active strategy's Id.
     uint256 public s_activeStrategyId;
 
@@ -34,6 +37,11 @@ abstract contract ManagerTypes {
     /// @param id The strategy's identification number.
     /// @param strategy The strategy's address.
     event StrategyAdded(uint256 indexed id, address indexed strategy);
+
+    /// @notice Emitted once a strategy is removed.
+    /// @param id The strategy's identification number.
+    /// @param strategy The strategy's address.
+    event StrategyRemoved(uint256 indexed id, address indexed strategy);
 
     /// @notice Emitted once the rebalancer is added.
     /// @param caller The king or admin's address.

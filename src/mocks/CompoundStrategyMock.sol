@@ -51,7 +51,7 @@ contract CompoundStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
          */
         _safeTransferFrom(s_asset, msg.sender, address(this), amount);
 
-        // Increment the strategy's total assets.
+        // Add amount to the strategy's total assets.
         unchecked {
             s_totalAssets += amount;
         }
@@ -60,27 +60,41 @@ contract CompoundStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
         emit Deposited(msg.sender, amount);
     }
 
-    /// @notice Withdraws token from the strategy.
+    /// @notice Withdraws `amount` to the receiver's address.
     /// @param to The receiver's address.
-    /// @return The amount withdrawn by the caller.
-    function withdrawAllTo(address to) external override nonReentrant whenActive returns (uint256) {
-        // Assign amount.
-        uint256 amount;
-
-        // Set amount to caller's total token deposited.
-        amount = totalDeposited[msg.sender];
-
+    /// @param amount The `amount` to be withdrawn.
+    /// @return The actual withdrawn amount.
+    function withdrawTo(address to, uint256 amount) external override nonReentrant whenActive returns (uint256) {
         /**
-         * If amount is less than or equal total assets, toWithdraw is equal amount,
-         *         if amount is greater than total assets, toWithdraw is equal total assets.
+         * If amount is less than or equal total assets, withdrawn is equal amount,
+         *         if amount is greater than total assets, withdrawn is equal total assets.
          *
          */
-        uint256 toWithdraw = amount <= s_totalAssets ? amount : s_totalAssets;
+        uint256 withdrawn = amount <= s_totalAssets ? amount : s_totalAssets;
 
-        // Deduct `toWithdraw` from the total assets.
+        // Deduct `withdrawn` from the total assets.
         unchecked {
-            s_totalAssets -= toWithdraw;
+            s_totalAssets -= withdrawn;
         }
+
+        // Call the internal `_safeTransfer` helper function and transfer `withdrawn` to the receiver's address.
+        _safeTransfer(s_asset, to, withdrawn);
+
+        // Emit the event Withdrawn.
+        emit Withdrawn(msg.sender, to, withdrawn);
+
+        return withdrawn;
+    }
+
+    /// @notice Withdraws the caller's entire balance.
+    /// @param to The receiver's address.
+    /// @return The caller's entire balance.
+    function withdrawAllTo(address to) external override nonReentrant whenActive returns (uint256) {
+        // Read the strategy's total asset.
+        uint256 toWithdraw = s_totalAssets;
+
+        // Reset totalAsset to zero.
+        s_totalAssets = 0;
 
         // Call the internal `_safeTransfer` helper function and transfer `toWithdraw` to the receiver's address.
         _safeTransfer(s_asset, to, toWithdraw);

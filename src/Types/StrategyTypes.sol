@@ -19,11 +19,6 @@ abstract contract StrategyTypes {
     /// @notice Records the apr scaled. APR * 1e18 (e.g 0.05e18 for 5%).
     uint256 internal s_aprScaled;
 
-    // ====================================== Mapping =========================================
-    /// @notice Maps caller's address to the amount deposited.
-    /// @dev Maps caller => amount deposited.
-    mapping(address => uint256) public totalDeposited;
-
     // ====================================== Events ==========================================
     /// @notice Emitted once the strategy manager deposits token into the strategy.
     /// @param manager The strategy manager's (depositor) address.

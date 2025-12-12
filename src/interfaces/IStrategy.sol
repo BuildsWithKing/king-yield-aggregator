@@ -14,9 +14,15 @@ interface IStrategy {
     /// @param amount The `amount` to be deposited.
     function deposit(uint256 amount) external;
 
+    /// @notice Withdraws `amount` to the receiver's address.
+    /// @param to The receiver's address.
+    /// @param amount The `amount` to be withdrawn.
+    /// @return The actual withdrawn amount.
+    function withdrawTo(address to, uint256 amount) external returns (uint256);
+
     /// @notice Withdraws the caller's entire balance.
     /// @param to The receiver's address.
-    /// @return The actual withdrawn amount.
+    /// @return The caller's entire balance.
     function withdrawAllTo(address to) external returns (uint256);
 
     // ==================================================== External Read Functions ====================================

@@ -6,7 +6,8 @@ pragma solidity ^0.8.30;
 /**
  * @notice Created on the 24th of Nov, 2025.
  *
- * @dev    This contract handles custom errors, modifier, and accepts mistaken ETH transfers.
+ * @dev    This contract handles custom errors, modifier, `safeTransfer` and `safeTransferFrom`
+ *             internal helper function and accepts mistaken ETH transfers.
  */
 
 /// @notice Imports KingClaimMistakenETH contract.
@@ -33,6 +34,25 @@ abstract contract Utils is KingClaimMistakenETH {
     /// @dev Thrown when a caller's withdrawing amount is greater than the vault's balance.
     /// @param vaultBalance The vault's balance.
     error InsufficientVaultBalance(uint256 vaultBalance);
+
+    /// @notice Thrown for failed strategy manager assignment.
+    /**
+     * @dev Thrown when the king or admin tries assigning new strategy manager
+     * when the old manager still has deployed funds.
+     */
+    /// @param deployed old strategy manager's total deployed funds.
+    error MustWithdrawBeforeChange(uint256 deployed);
+
+    /// @notice Thrown for failed strategy removal.
+    /// @dev Thrown when the king or admin tries removing a strategy with deposits.
+    /// @param strategy The strategy's address.
+    /// @param balance The strategy's balance.
+    error MustWithdrawBeforeRemoval(address strategy, uint256 balance);
+
+    /// @notice Thrown for non-existing strategy.
+    /// @dev Thrown when the king or admin tries removing a non-existing strategy.
+    /// @param strategy The strategy's address.
+    error StrategyNotFound(address strategy);
 
     /// @notice Thrown for failed strategy withdrawal.
     /// @dev Thrown when the vault's withdrawal from the active strategy fails.
@@ -62,6 +82,24 @@ abstract contract Utils is KingClaimMistakenETH {
     /// @param strategy The existing strategy's address.
     error StrategyAlreadyExists(address strategy);
 
+    /// @notice Thrown for insufficient strategy withdrawal.
+    /// @dev Thrown when withdrawn is less than amount.
+    /// @param withdrawn The amount withdrawn from the strategy to the manager.
+    /// @param amount The amount requested by the vault.
+    error InsufficientWithdrawal(uint256 withdrawn, uint256 amount);
+
+    /// @notice Thrown for the same strategy.
+    /// @dev Thrown when fromId is the same as toId.
+    error SameStrategy();
+
+    /// @notice Thrown for active rebalancing.
+    /// @dev Thrown when the king or admin tries adding a rebalancer when rebalancing is active.
+    error ActiveRebalancer();
+
+    /// @notice Thrown for zero deposit on fromId.
+    /// @dev Thrown when there's no deposit on the old strategy.
+    error NothingToRebalance();
+
     /// @notice Thrown for unauthorized access.
     /// @dev Thrown when a user or a contract tries performing only vault operation.
     /// @param caller The caller's address.
@@ -73,11 +111,23 @@ abstract contract Utils is KingClaimMistakenETH {
 
     // =============================================== Modifier ==================================================
     /// @notice Ensures non-zero amount.
+    /// @dev Reverts if `amount` is equal zero.
     /// @param amount The amount to be validated.
     modifier validateAmount(uint256 amount) {
         // Revert if `amount` is equal to zero.
         if (amount == 0) {
             revert ZeroAmount();
+        }
+        _;
+    }
+
+    /// @notice Ensures only contract addresses are strategies.
+    /// @dev Reverts if the king or admin adds any EOA as strategy.
+    /// @param strategy The strategy's address.
+    modifier validateStrategy(address strategy) {
+        // Revert if strategy is an EOA.
+        if (strategy.code.length == 0) {
+            revert InvalidAddress(strategy);
         }
         _;
     }
