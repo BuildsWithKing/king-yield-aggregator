@@ -14,13 +14,16 @@ pragma solidity ^0.8.30;
 import {IERC20} from "buildswithking-security/tokens/ERC20/interfaces/IERC20.sol";
 import {KingPausable} from "buildswithking-security/access/extensions/KingPausable.sol";
 import {IStrategy} from "../interfaces/IStrategy.sol";
-import {StrategyTypes} from "../Types/StrategyTypes.sol";
+import {StrategyTypes} from "../types/StrategyTypes.sol";
 import {Utils} from "../Utils.sol";
 
 contract AaveStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
     // ======================================================= State Variables ======================================================
     /// @notice Records the token's contract address.
     IERC20 public immutable s_asset;
+
+    /// @notice Records the withdrawal reverts state.
+    bool public shouldRevertWithdraw;
 
     // ====================================================== Constructor ===========================================================
     /// @notice Sets the king, asset's address, token's name and apr scaled at deployment.
@@ -38,7 +41,7 @@ contract AaveStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
         s_name = "AAVE";
 
         // Emit the event APRSet.
-        emit APRSet(msg.sender, _aprScaled);
+        emit APRSet(msg.sender, 0, _aprScaled);
     }
 
     // ===================================================== External Write Functions =====================================================
@@ -65,12 +68,20 @@ contract AaveStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
     /// @param amount The `amount` to be withdrawn.
     /// @return The actual withdrawn amount.
     function withdrawTo(address to, uint256 amount) external override nonReentrant whenActive returns (uint256) {
+        // Read the strategy's total asset.
+        uint256 assets = s_totalAssets;
+
         /**
          * If amount is less than or equal total assets, withdrawn is equal amount,
          * if amount is greater than total assets, withdrawn is equal total assets.
          *
          */
-        uint256 withdrawn = amount <= s_totalAssets ? amount : s_totalAssets;
+        uint256 withdrawn = amount <= assets ? amount : assets;
+
+        // Revert if strategy withdrawal revert status is true.
+        if (shouldRevertWithdraw) {
+            revert StrategyWithdrawalFailed(amount, assets);
+        }
 
         // Deduct `withdrawn` from the total assets.
         unchecked {
@@ -105,7 +116,8 @@ contract AaveStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
         return toWithdraw;
     }
 
-    /// @notice Helper for tests to simulate yield accumulation into the strategy.
+    // ========================================================= King External Write Functions ===========================================
+    /// @notice Helper for tests to simulate yield accumulation into the strategy. Callable only by the King.
     /// @param amount The amount to be transferred.
     function accrue(uint256 amount) external onlyKing {
         // For testing only: mint/send tokens into this contract to simulate yield.
@@ -115,15 +127,29 @@ contract AaveStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
         unchecked {
             s_totalAssets += amount;
         }
+
+        // Emit the event Accrued.
+        emit Accrued(amount, msg.sender);
     }
 
-    /// @notice Sets the strategy's APR.
+    /// @notice Sets the strategy's APR. Callable only by the King.
     /// @param _aprScaled The apr to be set.
     function setAPR(uint256 _aprScaled) external onlyKing {
+        // Read the old apr.
+        uint256 oldAPR = s_aprScaled;
+
+        // Assign new APR.
         s_aprScaled = _aprScaled;
 
         // Emit the event APRSet.
-        emit APRSet(msg.sender, _aprScaled);
+        emit APRSet(msg.sender, oldAPR, _aprScaled);
+    }
+
+    /// @notice Sets the withdrawal revert value. Callable only by the King.
+    /// @param value true || false.
+    function setShouldRevertWithdraw(bool value) external onlyKing {
+        // Set withdrawal revert status to value.
+        shouldRevertWithdraw = value;
     }
 
     // =========================================================== External Read Functions ==============================================

@@ -7,7 +7,7 @@ pragma solidity ^0.8.30;
  * @notice Created on the 24th of Nov, 2025.
  *
  * @dev    This contract handles custom errors, modifier, `safeTransfer` and `safeTransferFrom`
- *             internal helper function and accepts mistaken ETH transfers.
+ *         internal helper function and accepts mistaken ETH transfers.
  */
 
 /// @notice Imports KingClaimMistakenETH contract.
@@ -20,6 +20,12 @@ abstract contract Utils is KingClaimMistakenETH {
     /// @dev Thrown when a caller inputs zero as amount.
     error ZeroAmount();
 
+    /// @notice Thrown for first deposits less than the minimum.
+    /// @dev Thrown when a caller's first deposit is less than the required minimum amount.
+    /// @param actualReceived The actual amount of token received.
+    /// @param minimumFirstDeposit The required minimum amount for first deposit.
+    error MinimumDepositNotMet(uint256 actualReceived, uint256 minimumFirstDeposit);
+
     /// @notice Thrown for failed token transfers.
     /// @dev Thrown when a caller's deposit / withdrawal fails.
     /// @param amount The amount of token to be transferred.
@@ -29,11 +35,6 @@ abstract contract Utils is KingClaimMistakenETH {
     /// @dev Thrown when a caller tries withdrawing shares greater than their shares balance.
     /// @param userShares The user's shares.
     error InsufficientShares(uint256 userShares);
-
-    /// @notice Thrown for insufficient vault's balance.
-    /// @dev Thrown when a caller's withdrawing amount is greater than the vault's balance.
-    /// @param vaultBalance The vault's balance.
-    error InsufficientVaultBalance(uint256 vaultBalance);
 
     /// @notice Thrown for failed strategy manager assignment.
     /**
@@ -63,6 +64,10 @@ abstract contract Utils is KingClaimMistakenETH {
     /// @notice Thrown for zero shares input.
     /// @dev Thrown when a caller input's zero as the shares.
     error ZeroSharesInput();
+
+    /// @notice Thrown for zero total shares.
+    /// @dev Thrown when the vault's total shares is zero.
+    error ZeroTotalShares();
 
     /// @notice Thrown for invalid id.
     /// @dev Thrown when the king or admin inputs an invalid id.
@@ -101,7 +106,7 @@ abstract contract Utils is KingClaimMistakenETH {
     error NothingToRebalance();
 
     /// @notice Thrown for unauthorized access.
-    /// @dev Thrown when a user or a contract tries performing only vault operation.
+    /// @dev Thrown when a user or a contract tries performing a restricted operation.
     /// @param caller The caller's address.
     error UnauthorizedAccess(address caller);
 
@@ -109,7 +114,7 @@ abstract contract Utils is KingClaimMistakenETH {
     /// @dev Thrown when cool down is active on the rebalancer.
     error CooldownIsActive();
 
-    // =============================================== Modifier ==================================================
+    // =============================================== Modifiers ==================================================
     /// @notice Ensures non-zero amount.
     /// @dev Reverts if `amount` is equal zero.
     /// @param amount The amount to be validated.

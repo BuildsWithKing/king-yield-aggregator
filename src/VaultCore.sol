@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
-/// @title VaultCore - Core Logic for KingYieldAggregator.
+/// @title  VaultCore - Core Logic for KingYieldAggregator.
 /// @author Michealking (@BuildsWithKing).
 /**
  * @notice Created on the 24th of Nov, 2025.
@@ -10,39 +10,34 @@ pragma solidity ^0.8.30;
  *
  *          Shares reflect both on-vault and deployed assets (if a `strategyManager` is set).
  *
- *             Inherits `InvalidAddress` custom errors from KingClaimMistakenETH.
+ *          Inherits `InvalidAddress` custom error from KingClaimMistakenETH.
  */
 
-/// @notice Imports the asset interface, pause module, Types contract, shared utilities and non-zero address library.
+/// @notice Imports the asset, strategy manager's interface, pause module, Types, shared utilities contract and non-zero address library.
 import {IERC20} from "buildswithking-security/tokens/ERC20/interfaces/IERC20.sol";
+import {IStrategyManagerVault} from "./interfaces/IStrategyManagerVault.sol";
 import {KingablePausable} from "buildswithking-security/access/extensions/KingablePausable.sol";
-import {VaultTypes} from "./Types/VaultTypes.sol";
+import {VaultTypes} from "./types/VaultTypes.sol";
 import {Utils} from "./Utils.sol";
 import {KingCheckAddressLib} from "buildswithking-security/access/utils/KingCheckAddressLib.sol";
 
-interface IStrategyManager {
-    // ======================================================== External Write Functions ============================================
-    /// @notice Deposits `amount` into the active strategy.
-    /// @param amount The amount of token to be deposited.
-    function depositToActive(uint256 amount) external;
-
-    /// @notice Withdraws `amount` from the active strategy back to the caller.
-    /// @param amount The amount of token to be withdrawn from the strategy.
-    function withdrawFromActive(uint256 amount) external;
-
-    // ===================================================== External Read Function =================================================
-    /// @notice Returns total deployed strategy funds.
-    /// @return Total deployed strategy funds.
-    function totalDeployed() external view returns (uint256);
+interface IERC20Metadata {
+    // ==================== External Read Functions ===================
+    /// @notice Returns the token's decimal.
+    /// @return The token's decimal.
+    function decimals() external view returns (uint8);
 }
 
 contract VaultCore is Utils, VaultTypes, KingablePausable {
     // ======================================================= State Variables ======================================================
     /// @notice Records the token's contract address.
-    IERC20 public immutable s_asset;
+    IERC20 public immutable i_asset;
 
     /// @notice Records the strategy manager's contract address.
-    IStrategyManager public s_strategyManager;
+    IStrategyManagerVault public s_strategyManager;
+
+    /// @notice Records the token's minimum first deposit amount.
+    uint256 public immutable i_minimumFirstDeposit;
 
     // ===================================================== Constructor =============================================================
     /// @notice Sets the king, admin and asset's address at deployment.
@@ -61,56 +56,20 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
         _grantRole(ADMIN_ROLE, _admin);
 
         // Assign the asset.
-        s_asset = IERC20(_asset);
+        i_asset = IERC20(_asset);
+
+        // Calculate the token's minimum based on decimals.
+        uint8 decimals = IERC20Metadata(_asset).decimals();
+
+        // Assign the token minimum first deposit.
+        i_minimumFirstDeposit = 10 ** decimals; // 1 full token.
     }
 
-    // =================================================== Internal Helper Functions =================================================
-    /// @notice Converts assets to shares using `totalAssets()` so share price accounts for deployed funds when present.
-    /// @param assets The assets to be converted to shares.
-    /// @return mintedShares The converted shares.
-    function _convertToShares(uint256 assets) internal view returns (uint256 mintedShares) {
-        // Read the total shares.
-        uint256 supply = s_totalShares;
-
-        // Read the total assets.
-        uint256 tAssets = totalAssets();
-
-        // Return assets for the very first deposit. which indicates 1:1 ratio.
-        if (supply == 0 || tAssets == 0) {
-            return assets;
-        }
-
-        // mintedShares = assets * totalShares / totalAssets.
-        unchecked {
-            return mintedShares = (assets * supply) / tAssets;
-        }
-    }
-
-    /// @notice Converts shares to assets using `totalAssets()`.
-    /// @param shares The shares to be converted to assets.
-    /// @return assets The converted assets.
-    function _convertToAssets(uint256 shares) internal view returns (uint256 assets) {
-        // Revert if the caller inputs zero as the shares.
-        if (shares == 0) {
-            revert ZeroSharesInput();
-        }
-
-        // Read the total assets.
-        uint256 tAssets = totalAssets();
-
-        // Read the total shares.
-        uint256 supply = s_totalShares;
-
-        // assets = totalAssets * shares / supply.
-        unchecked {
-            return assets = (tAssets * shares) / supply;
-        }
-    }
-
-    /// @notice Withdraws the callers deposit.
+    // =================================================== Internal Helper Function =================================================
+    /// @notice Allows the caller to withdraw their deposited tokens.
     /// @dev Uses KingReentrancyGuard `nonReentrant` from KingClaimMistakenETH and `whenActive` modifier from KingablePausable.
     /// @param sharesAmount The caller's shares amount.
-    /// @return assetsOut The caller's initial token deposit.
+    /// @return assetsOut Amount of tokens withdrawn to the caller.
     function _withdraw(uint256 sharesAmount) internal nonReentrant whenActive returns (uint256 assetsOut) {
         // Revert if sharesAmount is equal to zero.
         if (sharesAmount == 0) {
@@ -126,7 +85,7 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
         }
 
         // Calculate the caller's asset to be returned.
-        assetsOut = _convertToAssets(sharesAmount);
+        assetsOut = convertToAssets(sharesAmount);
 
         // Burn the caller's `sharesAmount`.
         // Unchecked was used since underflow can't occur here.
@@ -138,11 +97,11 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
         }
 
         /**
-         * Ensure the vault has enough on-vault balance, if not,
+         * Ensure the vault has enough balance, if not,
          * the strategyManager should be able to fulfill by withdrawing from strategies.
          */
         // Read the vault's balance.
-        uint256 vaultBalance = s_asset.balanceOf(address(this));
+        uint256 vaultBalance = i_asset.balanceOf(address(this));
 
         // If the caller's amount is greater than the vault's balance, withdraw from the strategy.
         if (assetsOut > vaultBalance) {
@@ -154,18 +113,18 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
         }
 
         // Call the internal `_safeTransfer` helper function and transfer the amount to the caller.
-        _safeTransfer(s_asset, msg.sender, assetsOut);
+        _safeTransfer(i_asset, msg.sender, assetsOut);
 
         // Emit the event Withdrawn.
         emit Withdrawn(msg.sender, assetsOut, sharesAmount);
     }
 
     // =================================================== King's External Write Function ==========================================
-    /// @notice Assigns the admin's role. Callable only by the king.
+    /// @notice Assigns the admin. Callable only by the king.
     /// @dev KingCheckAddressLib internally checks for zero address. Emits the event RoleRevoked & RoleGranted.
     /// @param _admin The admin's address.
     function assignAdmin(address _admin) external onlyKing {
-        // Return if the address is the current admin's address.
+        // Exit if the address is the current admin's address.
         if (s_vaultAdmin == _admin) {
             return;
         }
@@ -180,8 +139,8 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
         _grantRole(ADMIN_ROLE, _admin);
     }
 
-    // ==================================================== King and Admin's Write Function =========================================
-    /// @notice Assigns the strategy manager's address. Callable only by the king and the admin.
+    // ==================================================== King or Admin's Write Function =========================================
+    /// @notice Assigns the strategy manager's address. Callable only by the king or the admin.
     /// @dev `KingAccessControlLite` permits the king to perform same operation with any `account` assigned a role.
     /// @param _manager The manager's address.
     function assignStrategyManager(address _manager) external onlyRole(ADMIN_ROLE) {
@@ -190,8 +149,8 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
             revert InvalidAddress(_manager);
         }
 
-        // Return if the address is the current strategy manager's address.
-        if (s_strategyManager == IStrategyManager(_manager)) {
+        // Exit if the address is the current strategy manager's address.
+        if (address(s_strategyManager) == address(IStrategyManagerVault(_manager))) {
             return;
         }
 
@@ -207,7 +166,7 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
         }
 
         // Assign the strategy manager.
-        s_strategyManager = IStrategyManager(_manager);
+        s_strategyManager = IStrategyManagerVault(_manager);
 
         // Emit the event StrategyManagerAssigned.
         emit StrategyManagerAssigned(oldManager, _manager);
@@ -216,17 +175,17 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
     // ===================================================== Users External Write Functions ========================================
     /// @notice Deposits `amount` into the vault.
     /// @dev Uses KingReentrancyGuard `nonReentrant` from KingClaimMistakenETH and `whenActive` modifier from KingablePausable.
-    /// @param amount The amount of the asset deposited into the vault.
+    /// @param amount The amount of the asset to be deposited into the vault.
     /// @return mintedShares The caller's minted shares.
     function deposit(uint256 amount)
         external
-        validateAmount(amount)
         nonReentrant
         whenActive
+        validateAmount(amount)
         returns (uint256 mintedShares)
     {
-        // Read the asset data and store in memory `asset`.
-        IERC20 asset = s_asset;
+        // Read the asset data and store in a memory `asset`.
+        IERC20 asset = i_asset;
 
         // Read the vault's balance before the deposit.
         uint256 balanceBefore = asset.balanceOf(address(this));
@@ -243,23 +202,33 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
         // Read the strategy manager's address.
         address manager = address(s_strategyManager);
 
-        // Read the strategy's total deployed funds.
+        /*  Reads the strategy's total deployed funds.
+            Returns zero if the manager is the zero address,
+            otherwise returns the manager's total deployed funds.
+        */
         uint256 deployed = manager == address(0) ? 0 : s_strategyManager.totalDeployed();
 
         // Assign the vault's total assets before by summing the vault balance before with the total deployed funds.
         uint256 tAssetsBefore = balanceBefore + deployed;
 
+        // Read the total shares before.
+        uint256 totalSharesBefore = s_totalShares;
+
         /**
-         *  If this is the first deposit (no existing shares or the total assets = 0),
-         *  the depositor receives shares equal to the actual amount received.
+         *  If this is the first deposit (no existing shares or the total assets is equal to 0),
+         *  the depositor receives shares equal to the actual amount received in the vault.
          *
          */
-        if (s_totalShares == 0 || tAssetsBefore == 0) {
+        if (totalSharesBefore == 0 || tAssetsBefore == 0) {
+            // Revert if the actual amount received is less than the minimum first deposit.
+            if (actualReceived < i_minimumFirstDeposit) {
+                revert MinimumDepositNotMet(actualReceived, i_minimumFirstDeposit);
+            }
             mintedShares = actualReceived;
 
-            // Else `mintedShares` is equal to the converted shares of the actual amount of token received.
+            // Else `mintedShares` is equal to actual received multiplied by total shares before divided by total asset before.
         } else {
-            mintedShares = _convertToShares(actualReceived);
+            mintedShares = actualReceived * totalSharesBefore / tAssetsBefore;
         }
 
         // Add the `mintedShares` to the `totalShares` and to the caller's `shares`.
@@ -270,45 +239,70 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
 
         // Deposit funds into the active strategy if strategy manager is not the zero address.
         if (manager != address(0)) {
-            asset.approve(manager, 0);
             asset.approve(manager, actualReceived);
             s_strategyManager.depositToActive(actualReceived);
+            asset.approve(manager, 0);
         }
 
         // Emit the event Deposited.
         emit Deposited(msg.sender, actualReceived, mintedShares);
     }
 
-    /// @notice Withdraws the callers deposit.
+    /// @notice Allows the caller to withdraw their deposited tokens.
     /// @param sharesAmount The caller's shares amount.
-    /// @return assetsOut The caller's token deposit.
+    /// @return assetsOut Amount of tokens withdrawn to the caller.
     function withdraw(uint256 sharesAmount) external whenActive returns (uint256 assetsOut) {
         // Assign `assetsOut` and call the internal `_withdraw` helper function.
         assetsOut = _withdraw(sharesAmount);
     }
 
-    /// @notice Withdraws the callers entire balance.
+    /// @notice Allows the caller to withdraw their entire deposited tokens.
     /// @return assetsOut The caller's entire balance.
     function withdrawAll() external whenActive returns (uint256 assetsOut) {
         // Read the caller's shares balance.
         uint256 sharesAmount = s_shares[msg.sender];
 
-        // Assign `assetsOut` and call `_withdraw` internal helper function.
+        // Assign `assetsOut` and call the internal `_withdraw` helper function.
         assetsOut = _withdraw(sharesAmount);
     }
 
-    // =================================================== Public Read Function ===================================================
+    // =================================================== Public Read Functions ===================================================
+    /// @notice Converts shares to assets using `totalAssets()`.
+    /// @param shares The shares to be converted to assets.
+    /// @return assets The converted assets.
+    function convertToAssets(uint256 shares) public view returns (uint256 assets) {
+        // Revert if the caller inputs zero as the shares.
+        if (shares == 0) {
+            revert ZeroSharesInput();
+        }
+
+        // Read the total assets.
+        uint256 tAssets = totalAssets();
+
+        // Read the total shares.
+        uint256 supply = s_totalShares;
+
+        // Revert if the total shares is equal to zero.
+        if (supply == 0) {
+            revert ZeroTotalShares();
+        }
+
+        // assets = totalAssets * shares / supply.
+        unchecked {
+            return assets = (tAssets * shares) / supply;
+        }
+    }
+
     /// @notice Returns the total assets controlled by the vault (vaultBalance + deployed).
     /// @return The total assets controlled by the vault.
     function totalAssets() public view returns (uint256) {
         // Read the vault's balance.
-        uint256 vaultBalance = s_asset.balanceOf(address(this));
+        uint256 vaultBalance = i_asset.balanceOf(address(this));
 
-        /**
-         *  Read the totalDeployed.
-         *  If the strategyManager is equal to address zero, totalDeployed is equal to zero.
-         *  Else Read the totalDeployed, since the strategyManager isn't the zero address.
-         */
+        /*  Reads the strategy's total deployed funds.
+            Returns zero if the manager is the zero address,
+            otherwise returns the manager's total deployed funds.
+        */
         uint256 deployed = address(s_strategyManager) == address(0) ? 0 : s_strategyManager.totalDeployed();
         return vaultBalance + deployed;
     }

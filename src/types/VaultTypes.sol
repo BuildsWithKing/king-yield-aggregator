@@ -26,13 +26,13 @@ abstract contract VaultTypes {
     // ================================== Events ==============================================
     /// @notice Emitted once a user deposits an asset.
     /// @param user The user's address.
-    /// @param assets The asset deposited.
+    /// @param assets The amount of asset deposited.
     /// @param sharesMinted The shares minted.
     event Deposited(address indexed user, uint256 assets, uint256 sharesMinted);
 
     /// @notice Emitted once a user withdraws an asset.
     /// @param user The user's address.
-    /// @param assets The asset withdrawn.
+    /// @param assets The amount of asset withdrawn.
     /// @param sharesBurned The shares burned.
     event Withdrawn(address indexed user, uint256 assets, uint256 sharesBurned);
 

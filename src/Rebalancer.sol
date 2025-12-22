@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.30;
 
-/// @title Rebalancer - Rebalancer for KingYieldAggregator.
+/// @title Rebalancer - Rebalancer contract for KingYieldAggregator.
 /// @author Michealking (@BuildsWithKing)
 /// @notice Rebalances funds across multiple strategies to maximize APR automatically.
 /// @dev Fully integrated with StrategyManager and King-style access control.
@@ -9,23 +9,22 @@ pragma solidity ^0.8.30;
 /**
  * @notice Created on the 4th of Dec, 2025.
  *
- *             Imports the strategymanager,
- *             kingpausable, shared utilities contracts and non-zero address library.
+ *         Imports strategymanager's interface, pause module, shared utilities contracts and non-zero address library.
  */
-import {StrategyManager} from "./StrategyManager.sol";
-import {KingPausable} from "buildswithking-security/access/extensions/KingPausable.sol";
+import {IStrategyManagerRebalancer} from "./interfaces/IStrategyManagerRebalancer.sol";
+import {KingablePausable} from "buildswithking-security/access/extensions/KingablePausable.sol";
 import {Utils} from "./Utils.sol";
 import {KingCheckAddressLib} from "buildswithking-security/access/utils/KingCheckAddressLib.sol";
 
-contract Rebalancer is Utils, KingPausable {
+contract Rebalancer is Utils, KingablePausable {
     // ========================================== State Variables ==========================================
     /// @notice Records the strategy manager's contract address.
-    StrategyManager public immutable s_manager;
+    IStrategyManagerRebalancer public immutable i_manager;
 
     /// @notice Records the rebalancer admin's address.
     address public s_rebalancerAdmin;
 
-    /// @notice Records the admin's role.
+    /// @notice Role identifier for rebalancer administrators.
     bytes32 public constant REBALANCER_ADMIN = keccak256("REBALANCER_ADMIN");
 
     /// @notice Records the last rebalanced timestamp.
@@ -34,25 +33,28 @@ contract Rebalancer is Utils, KingPausable {
     /// @notice Records the minimum rebalance internal.
     uint256 public constant MIN_INTERVAL = 1 hours;
 
-    // ========================================= Events ====================================================
+    // ========================================= Events ===================================================
     /// @notice Emitted once rebalancing is planned.
-    /// @param fromStrategy The old strategy's address.
-    /// @param toStrategy The new strategy's address.
-    event RebalancePlanned(uint256 indexed fromStrategy, uint256 indexed toStrategy);
+    /// @param fromStrategyId The old strategy's id.
+    /// @param toStrategyId The new strategy's id.
+    event RebalancePlanned(uint256 indexed fromStrategyId, uint256 indexed toStrategyId);
 
     /// @notice Emitted once rebalancing has occurred.
-    /// @param fromStrategy The old strategy's address.
-    /// @param toStrategy The new strategy's address.
+    /// @param fromStrategyId The old strategy's id.
+    /// @param toStrategyId The new strategy's id.
     /// @param rebalancedAt The rebalanced timestamp.
-    event Rebalanced(uint256 indexed fromStrategy, uint256 indexed toStrategy, uint256 rebalancedAt);
+    /// @param caller The king, admin or rebalancer's address.
+    event Rebalanced(
+        uint256 indexed fromStrategyId, uint256 indexed toStrategyId, uint256 rebalancedAt, address indexed caller
+    );
 
-    // =========================================== Constructor ===============================================
+    // =========================================== Constructor =============================================
     /// @notice Sets the king, admin, and manager address at deployment.
-    /// @dev KingAccessControlLite is KingPausable's parent contract. KingCheckAddressLib internally checks for zero admin's address.
+    /// @dev KingAccessControlLite is KingablePausable's parent contract. KingCheckAddressLib internally checks for zero admin's address.
     /// @param _king The king's address.
     /// @param _admin The admin's address.
     /// @param _manager The strategy manager's contract address.
-    constructor(address _king, address _admin, address _manager) KingPausable(_king) {
+    constructor(address _king, address _admin, address _manager) KingablePausable(_king) {
         // Call the internal Library `ensureNonZero` function.
         KingCheckAddressLib.ensureNonZero(_manager);
 
@@ -63,7 +65,7 @@ contract Rebalancer is Utils, KingPausable {
         _grantRole(REBALANCER_ADMIN, _admin);
 
         // Assign manager.
-        s_manager = StrategyManager(payable(_manager));
+        i_manager = IStrategyManagerRebalancer(payable(_manager));
     }
 
     // ============================================= Internal Helper Functions ===============================
@@ -71,7 +73,7 @@ contract Rebalancer is Utils, KingPausable {
     /// @return bestId The identification number of the strategy with the highest APR.
     function _selectBestStrategy() internal view returns (uint256 bestId) {
         // Read all strategies APR.
-        uint256[] memory aprs = s_manager.strategyAPRs();
+        uint256[] memory aprs = i_manager.strategyAPRs();
 
         // Revert if there's no strategies.
         if (aprs.length == 0) {
@@ -82,7 +84,7 @@ contract Rebalancer is Utils, KingPausable {
         uint256 bestAPR = 0;
 
         // Loop through all strategies APRs.
-        for (uint256 i; i < aprs.length;) {
+        for (uint256 i = 1; i < aprs.length;) {
             if (aprs[i] > bestAPR) {
                 bestAPR = aprs[i];
                 // +1 because strategy manager's indices start at 1.
@@ -99,12 +101,12 @@ contract Rebalancer is Utils, KingPausable {
     /// @notice Ensures there is an active strategy.
     function _checkActiveStrategy() internal view {
         // Revert if the manager's address is the zero address.
-        if (s_manager.activeStrategy() == address(0)) {
+        if (i_manager.activeStrategy() == address(0)) {
             revert NoActiveStrategy();
         }
     }
 
-    // =================================================== King's External Write Function ========================
+    // =================================================== King's External Write Function ======================
     /// @notice Assigns the admin's role. Callable only by the king.
     /// @dev KingCheckAddressLib internally checks for zero address. Emits the event RoleRevoked & RoleGranted.
     /// @param _admin The admin's address.
@@ -124,7 +126,7 @@ contract Rebalancer is Utils, KingPausable {
         _grantRole(REBALANCER_ADMIN, _admin);
     }
 
-    // ============================================ King and Admin's External Write Function ====================================
+    // ============================================ King or Admin's External Write Function =====================
     /// @notice Performs the rebalance to the strategy with the highest APR.
     /**
      * @dev Steps:
@@ -132,11 +134,10 @@ contract Rebalancer is Utils, KingPausable {
      *        2. Ensure active strategy exists.
      *        3. Read the current strategy's Id.
      *        4. Read the best strategy's Id.
-     *        5. If best strategy is the current strategy, exit.
-     *        6. Call the `rebalanceFromTo` function in strategy manager.
-     *           7. Assign lastRebalance.
+     *        5. Call the `rebalanceFromTo` function in strategy manager.
+     *        6. Assign lastRebalance.
      */
-    function performRebalance() external onlyRole(REBALANCER_ADMIN) nonReentrant {
+    function performRebalance() external nonReentrant onlyRole(REBALANCER_ADMIN) {
         // Revert if the current time is less than the last rebalanced time plus the minimum interval.
         if (block.timestamp < lastRebalance + MIN_INTERVAL) {
             revert CooldownIsActive();
@@ -146,31 +147,21 @@ contract Rebalancer is Utils, KingPausable {
         _checkActiveStrategy();
 
         // Read the current strategy's Id.
-        uint256 currentStrategyId = s_manager.s_activeStrategyId();
+        uint256 currentStrategyId = i_manager.activeStrategyId();
 
         // Read the strategy with the best APR.
         uint256 bestStrategyId = _selectBestStrategy();
 
-        // Revert if the currentStrategyId is equal to zero.
-        if (currentStrategyId == 0) {
-            revert InvalidId(currentStrategyId);
-        }
-
-        // Revert if the bestStrategyId is equal to zero.
-        if (bestStrategyId == 0) {
-            revert InvalidId(bestStrategyId);
-        }
-
         // Emit the event RebalancePlanned.
         emit RebalancePlanned(currentStrategyId, bestStrategyId);
-
-        // Call the `rebalanceFromTo` function in strategy manager.
-        s_manager.rebalanceFromTo(currentStrategyId, bestStrategyId);
 
         // Assign the lastRebalance.
         lastRebalance = block.timestamp;
 
+        // Call the `rebalanceFromTo` function in strategy manager.
+        i_manager.rebalanceFromTo(currentStrategyId, bestStrategyId);
+
         // Emit the event Rebalanced.
-        emit Rebalanced(currentStrategyId, bestStrategyId, lastRebalance);
+        emit Rebalanced(currentStrategyId, bestStrategyId, lastRebalance, msg.sender);
     }
 }

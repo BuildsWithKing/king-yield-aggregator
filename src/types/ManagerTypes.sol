@@ -17,7 +17,7 @@ abstract contract ManagerTypes {
     bytes32 public constant ADMIN_ROLE = keccak256("ADMIN_ROLE");
 
     /// @notice Records the vault's address.
-    address public immutable s_vault;
+    address public immutable i_vault;
 
     /// @notice Records the rebalancer's address.
     address public s_rebalancer;
@@ -25,8 +25,8 @@ abstract contract ManagerTypes {
     /// @notice Records the rebalancer's state.
     bool public s_rebalanceStatus;
 
-    /// @notice Records active strategy's Id.
-    uint256 public s_activeStrategyId;
+    /// @notice Records the active strategy's Id.
+    uint256 internal s_activeStrategyId;
 
     /// @notice Tracks the total numbers of strategies that has ever been added.
     /// @dev Tracks total strategies ever added (increment-only).
@@ -53,16 +53,16 @@ abstract contract ManagerTypes {
     /// @param newId The new strategy's identificaton number.
     event ActiveStrategyChanged(uint256 indexed oldId, uint256 indexed newId);
 
-    /// @notice Emitted once funds are deposited to the active strategy.
+    /// @notice Emitted once funds are deposited into the active strategy.
     /// @param id The active strategy's identificaton number.
     /// @param amount The amount deposited to the active strategy.
-    /// @param user The user's address.
-    event DepositedToStrategy(uint256 indexed id, address indexed strategy, uint256 amount, address indexed user);
+    /// @param caller The caller's address.
+    event DepositedToStrategy(uint256 indexed id, address indexed strategy, uint256 amount, address indexed caller);
 
-    /// @notice Emitted once contract or a user withdraws from the strategy.
+    /// @notice Emitted once the vault or strategy manager withdraws from the active strategy.
     /// @param id The active strategy's identificaton number.
     /// @param strategy The strategy's address.
     /// @param amount The amount withdrawn.
-    /// @param user The user's address.
-    event WithdrawnFromStrategy(uint256 indexed id, address indexed strategy, uint256 amount, address indexed user);
+    /// @param caller The caller's address.
+    event WithdrawnFromStrategy(uint256 indexed id, address indexed strategy, uint256 amount, address indexed caller);
 }

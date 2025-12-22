@@ -9,18 +9,19 @@ pragma solidity ^0.8.30;
  * @dev     Registers strategies, points to active strategy,
  *          and handles deposits/Withdrawals to/from the active strategy.
  *
- *          Inherits `InvalidAddress` custom errors from KingClaimMistakenETH.
+ *          Inherits `InvalidAddress` custom error from KingClaimMistakenETH.
  */
 
-/// @notice Imports the asset and strategy interface, pause module, Types contract, shared utilities and non-zero address library.
+/// @notice Imports the asset, strategy, strategy manager's interface, pause module, Types contract, shared utilities and non-zero address library.
 import {IERC20} from "buildswithking-security/tokens/ERC20/interfaces/IERC20.sol";
 import {IStrategy} from "./interfaces/IStrategy.sol";
-import {KingPausable} from "buildswithking-security/access/extensions/KingPausable.sol";
-import {ManagerTypes} from "./Types/ManagerTypes.sol";
+import {IStrategyManager} from "./interfaces/IStrategyManager.sol";
+import {KingablePausable} from "buildswithking-security/access/extensions/KingablePausable.sol";
+import {ManagerTypes} from "./types/ManagerTypes.sol";
 import {Utils} from "./Utils.sol";
 import {KingCheckAddressLib} from "buildswithking-security/access/utils/KingCheckAddressLib.sol";
 
-contract StrategyManager is Utils, ManagerTypes, KingPausable {
+contract StrategyManager is IStrategyManager, Utils, ManagerTypes, KingablePausable {
     // ======================================================= State Variables ======================================================
     /// @notice Records the token's contract address.
     IERC20 public immutable s_asset;
@@ -31,16 +32,16 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
 
     // ===================================================== Constructor =============================================================
     /// @notice Sets the king, admin, asset, and vault's address at deployment.
-    /// @dev KingAccessControlLite is KingPausable's parent contract. KingCheckAddressLib internally checks for zero admin's address.
+    /// @dev KingAccessControlLite is KingablePausable's parent contract. KingCheckAddressLib internally checks for zero admin's address.
     /// @param _king The king's address.
     /// @param _admin The strategy manager admin's address.
     /// @param _asset The asset's contract address.
     /// @param _vault The vault's address.
-    constructor(address _king, address _admin, address _asset, address _vault) KingPausable(_king) {
-        // Call the internal Library `ensureNonZero` function.
+    constructor(address _king, address _admin, address _asset, address _vault) KingablePausable(_king) {
+        // Call the internal library `ensureNonZero` function.
         KingCheckAddressLib.ensureNonZero(_asset);
 
-        // Call the internal Library `ensureNonZero` function.
+        // Call the internal library `ensureNonZero` function.
         KingCheckAddressLib.ensureNonZero(_vault);
 
         // Assign the admin.
@@ -53,32 +54,15 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         s_asset = IERC20(_asset);
 
         // Assign the vault's address.
-        s_vault = _vault;
+        i_vault = _vault;
     }
 
     // ======================================================== Modifier ============================================================
     /// @notice Ensures only the vault can call.
+    /// @dev Restricts access to only the vault's address.
     modifier onlyVault() {
         // Revert if the caller is not the vault's address.
-        if (msg.sender != s_vault) {
-            revert UnauthorizedAccess(msg.sender);
-        }
-        _;
-    }
-
-    /// @notice Ensures only the vault and this contract address can call.
-    modifier onlyAuthorized() {
-        // Revert if the caller is not the vault or this contract address.
-        if (msg.sender != s_vault && msg.sender != address(this)) {
-            revert UnauthorizedAccess(msg.sender);
-        }
-        _;
-    }
-
-    /// @notice Ensures only the rebalancer's contract address can call.
-    modifier onlyRebalancer() {
-        // Revert if the caller is not the rebalancer's address.
-        if (msg.sender != s_rebalancer) {
+        if (msg.sender != i_vault) {
             revert UnauthorizedAccess(msg.sender);
         }
         _;
@@ -93,37 +77,12 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         }
     }
 
-    // =================================================== Vault's External Write Function =========================================
-    /// @notice Withdraws the entire deposit from the strategy to the vault.
-    /// @dev Emergency withdrawal to the vault.
-    function withdrawAll() external onlyVault {
-        // Read the active strategy id.
-        uint256 activeStrategyId = s_activeStrategyId;
-
-        // Read the active strategy's address.
-        address strategy = address(s_strategies[s_activeStrategyId]);
-
-        // Read the strategy manager's asset balance on the strategy.
-        uint256 balance = s_asset.balanceOf(strategy);
-
-        // Revert if the strategy manager's balance on the strategy is equal zero.
-        if (balance == 0) {
-            revert InsufficientWithdrawal(balance, balance);
-        }
-
-        // Withdraw the entire balance to the vault.
-        s_strategies[s_activeStrategyId].withdrawAllTo(s_vault);
-
-        // Emit the event WithdrawnFromStrategy.
-        emit WithdrawnFromStrategy(activeStrategyId, strategy, balance, s_vault);
-    }
-
     // =================================================== King's External Write Function ==========================================
     /// @notice Assigns the admin's role. Callable only by the king.
     /// @dev KingCheckAddressLib internally checks for zero address. Emits the event RoleRevoked & RoleGranted.
     /// @param _admin The admin's address.
     function assignAdmin(address _admin) external onlyKing {
-        // Return if the address is the current admin's address.
+        // Exit if the address is the current admin's address.
         if (s_managerAdmin == _admin) {
             return;
         }
@@ -138,8 +97,8 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         _grantRole(ADMIN_ROLE, _admin);
     }
 
-    // ========================================================= King and Admin's External Write Functions ==============================
-    /// @notice Adds new strategy. Callable only by the king and the admin.
+    // ========================================================= King or Admin's External Write Functions ============================
+    /// @notice Adds new strategy. Callable only by the king or the admin.
     /// @param strategy The strategy's address.
     function addStrategy(address strategy) external onlyRole(ADMIN_ROLE) validateStrategy(strategy) {
         // Call the internal Library `ensureNonZero` function.
@@ -162,23 +121,23 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         // Store the strategy
         s_strategies[newId] = newStrategy;
 
-        // Update life time strateegies.
+        // Update life time strategies.
         s_lifetimeStrategies = newId;
 
         // Emit the event StrategyAdded.
         emit StrategyAdded(newId, strategy);
     }
 
-    /// @notice Removes strategy. Callable only by the king and the admin.
+    /// @notice Removes strategy. Callable only by the king or the admin.
     /// @param strategy The strategy's address.
     function removeStrategy(address strategy) external onlyRole(ADMIN_ROLE) validateStrategy(strategy) {
-        // Call the internal Library `ensureNonZero` function.
+        // Call the internal library `ensureNonZero` function.
         KingCheckAddressLib.ensureNonZero(strategy);
 
         // Assign strategyId.
         uint256 strategyId;
 
-        // Assign and set bool to false.
+        // Assign found and set to false.
         bool found = false;
 
         // Read all strategies ever added.
@@ -219,33 +178,38 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         emit StrategyRemoved(strategyId, strategy);
     }
 
-    /// @notice Sets an active strategy. Callable only by the king and the admin.
+    /// @notice Sets an active strategy. Callable only by the king or the admin.
     /// @param id The strategy's id.
     function setActiveStrategy(uint256 id) external onlyRole(ADMIN_ROLE) {
-        // Revert if id is greater than lifetime strategies.
-        if (id > s_lifetimeStrategies) {
+        // Revert if id is equal to zero or greater than lifetime strategies.
+        if (id == 0 || id > s_lifetimeStrategies) {
             revert InvalidId(id);
         }
 
-        // Return if id is already active.
-        if (id == s_activeStrategyId) {
-            return;
+        // Check if strategy was deleted before setting as active.
+        if (address(s_strategies[id]) == address(0)) {
+            revert StrategyNotFound(address(0));
         }
 
         // Read the old active strategy id.
-        uint256 oldId = s_activeStrategyId;
+        uint256 oldActiveId = s_activeStrategyId;
+
+        // Exit if id is already active.
+        if (id == oldActiveId) {
+            return;
+        }
 
         // Set the new active strategy.
         s_activeStrategyId = id;
 
         // Emit the event ActiveStrategyChanged.
-        emit ActiveStrategyChanged(oldId, id);
+        emit ActiveStrategyChanged(oldActiveId, id);
     }
 
-    /// @notice Adds the rebalancers.
+    /// @notice Adds the rebalancer's address. Callable only by the king or the admin.
     /// @param _rebalancer The rebalancer's address.
     function addRebalancer(address _rebalancer) external onlyRole(ADMIN_ROLE) {
-        // Call the internal Library `ensureNonZero` function.
+        // Call the internal library `ensureNonZero` function.
         KingCheckAddressLib.ensureNonZero(_rebalancer);
 
         // Revert if `_rebalancer` is an Externally owned account.
@@ -265,44 +229,38 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         emit RebalancerAdded(msg.sender, _rebalancer);
     }
 
-    // ======================================================== External Write Functions ==============================================
-    /// @notice Deposits `amount` into the active strategy.
+    // =================================================== Vault's External Write Functions =========================================
+    /// @notice Deposits `amount` into the active strategy. Callable only by the vault.
     /// @param amount The amount of token to be deposited.
-    function depositToActive(uint256 amount) external validateAmount(amount) onlyAuthorized whenActive nonReentrant {
-        // Call the internal `_checkActiveStrategy` helper function.
-        _checkActiveStrategy();
-
+    function depositToActive(uint256 amount) external nonReentrant onlyVault whenActive validateAmount(amount) {
         // Read the active strategy's id.
         IStrategy strategy = s_strategies[s_activeStrategyId];
 
+        // Read the asset data and store in a memory `asset`.
+        IERC20 asset = s_asset;
+
         /**
          * Call the internal `_safeTransferFrom` helper function
-         *     and transfer the amount from the caller to this contract.
+         * and transfer the amount from the caller to this contract.
          */
-        _safeTransferFrom(s_asset, msg.sender, address(this), amount);
+        _safeTransferFrom(asset, msg.sender, address(this), amount);
 
         // Approve the strategy.
-        s_asset.approve(address(strategy), amount);
+        asset.approve(address(strategy), amount);
 
-        // Call strategy's deposit.
+        // Call the strategy's deposit function.
         strategy.deposit(amount);
 
-        // Set the strategy's approve amount to zero.
-        s_asset.approve(address(strategy), 0);
+        // Set the strategy's approved amount to zero.
+        asset.approve(address(strategy), 0);
 
         // Emit the event DepositedToStrategy.
         emit DepositedToStrategy(s_activeStrategyId, address(strategy), amount, msg.sender);
     }
 
-    /// @notice Withdraws `amount` from the active strategy back to the caller.
+    /// @notice Withdraws `amount` from the active strategy back to the caller. Callable only by the vault.
     /// @param amount The amount of token to be withdrawn from the strategy.
-    function withdrawFromActive(uint256 amount)
-        external
-        validateAmount(amount)
-        onlyAuthorized
-        whenActive
-        nonReentrant
-    {
+    function withdrawFromActive(uint256 amount) external nonReentrant onlyVault whenActive validateAmount(amount) {
         // Call the internal `_checkActiveStrategy` helper function.
         _checkActiveStrategy();
 
@@ -324,19 +282,48 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         emit WithdrawnFromStrategy(s_activeStrategyId, address(strategy), withdrawn, msg.sender);
     }
 
-    // =========================================================== Strategy and Rebalancer's Write Function ===========================================
+    /// @notice Withdraws the entire deposit from the strategy to the vault. Callable only by the vault.
+    /// @dev Emergency withdrawal to the vault.
+    function emergencyWithdrawAll() external nonReentrant onlyVault {
+        // Read the active strategy id.
+        uint256 activeId = s_activeStrategyId;
+
+        // Read the active strategy's address.
+        address strategy = address(s_strategies[s_activeStrategyId]);
+
+        // Read the asset balance held by the active strategy.
+        uint256 balance = s_asset.balanceOf(strategy);
+
+        // Revert if the active strategy's balance is equal to zero.
+        if (balance == 0) {
+            revert InsufficientWithdrawal(balance, balance);
+        }
+
+        // Withdraw the entire balance to the vault.
+        s_strategies[s_activeStrategyId].withdrawAllTo(i_vault);
+
+        // Emit the event WithdrawnFromStrategy.
+        emit WithdrawnFromStrategy(activeId, strategy, balance, i_vault);
+    }
+
+    // =========================================================== Rebalancer's Write Function ===========================================
     /// @notice Rebalances asset from the current strategy id to the best strategy id.
     /// @dev Emits the event Rebalanced on the Rebalancer `performRebalance` function.
     /// @param fromId The current strategy's id.
     /// @param toId The best strategy's id.
-    function rebalanceFromTo(uint256 fromId, uint256 toId) external onlyRebalancer whenActive nonReentrant {
-        // Revert if fromId is greater than lifetime strategies.
-        if (fromId > s_lifetimeStrategies) {
+    function rebalanceFromTo(uint256 fromId, uint256 toId) external nonReentrant whenActive {
+        // Revert if the caller is not the rebalancer's address.
+        if (msg.sender != s_rebalancer) {
+            revert UnauthorizedAccess(msg.sender);
+        }
+
+        // Revert if fromId is equal to zero or greater than lifetime strategies.
+        if (fromId == 0 || fromId > s_lifetimeStrategies) {
             revert InvalidId(fromId);
         }
 
-        // Revert if toId is greater than lifetime strategies.
-        if (toId > s_lifetimeStrategies) {
+        // Revert if toId is equal to zero or greater than lifetime strategies.
+        if (toId == 0 || toId > s_lifetimeStrategies) {
             revert InvalidId(toId);
         }
 
@@ -345,26 +332,36 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
             revert SameStrategy();
         }
 
+        // Revert if strategy was deleted.
+        if (address(s_strategies[fromId]) == address(0) || address(s_strategies[toId]) == address(0)) {
+            revert StrategyNotFound(address(0));
+        }
+
         // Set rebalancer's status to active.
         s_rebalanceStatus = true;
 
         // Withdraw everything from the old strategy to this contract.
         uint256 withdrawn = s_strategies[fromId].withdrawAllTo(address(this));
         if (withdrawn == 0) {
+            // Reset rebalance status before reverting.
+            s_rebalanceStatus = false;
             revert NothingToRebalance();
         }
 
         // Emit the event WithdrawnFromStrategy.
         emit WithdrawnFromStrategy(fromId, address(s_strategies[fromId]), withdrawn, address(this));
 
+        // Read the asset data and store in a memory `asset`.
+        IERC20 asset = s_asset;
+
         // Approve withdrawn to the best strategy.
-        s_asset.approve(address(s_strategies[toId]), withdrawn);
+        asset.approve(address(s_strategies[toId]), withdrawn);
 
         // Deposit asset to the best strategy.
         s_strategies[toId].deposit(withdrawn);
 
         // Set the best strategy's approve amount to zero.
-        s_asset.approve(address(s_strategies[toId]), 0);
+        asset.approve(address(s_strategies[toId]), 0);
 
         // Emit the event DepositedToStrategy.
         emit DepositedToStrategy(toId, address(s_strategies[toId]), withdrawn, address(this));
@@ -388,7 +385,10 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
 
         // Loop through all strategies and read their total assets.
         for (uint256 i = 1; i <= totalStrategies;) {
-            sum += s_strategies[i].totalAssets();
+            // Skip deleted strategies.
+            if (address(s_strategies[i]) != address(0)) {
+                sum += s_strategies[i].totalAssets();
+            }
 
             // Used `unchecked` since overFlow is impossible here.
             unchecked {
@@ -403,20 +403,51 @@ contract StrategyManager is Utils, ManagerTypes, KingPausable {
         return strategy = address(s_strategies[s_activeStrategyId]);
     }
 
-    /// @notice Returns the strategy's Annual Percentage Rate (APRs).
-    /// @return aprs The strategy's APRs.
+    /// @notice Returns the active strategy's Id.
+    /// @return id The active strategy's Id.
+    function activeStrategyId() external view returns (uint256 id) {
+        return s_activeStrategyId;
+    }
+
+    /// @notice Returns strategies Annual Percentage Rate (APRs).
+    /// @return aprs The annual percentage rate of existing strategies.
     function strategyAPRs() external view returns (uint256[] memory aprs) {
         // Read the total number of strategies that has ever been added.
         uint256 totalStrategies = s_lifetimeStrategies;
 
-        // Create a new array for the total strategies.
-        aprs = new uint256[](totalStrategies);
+        // Assign activeCount.
+        uint256 activeCount = 0;
 
-        // Loop through all strategies ever added.
+        // Loop through total stategies and only count non-deleted.
         for (uint256 i = 1; i <= totalStrategies;) {
-            // Read every strategy's current APR.
-            aprs[i - 1] = s_strategies[i].currentAPR();
+            if (address(s_strategies[i]) != address(0)) {
+                // Increment activeCount.
+                unchecked {
+                    ++activeCount;
+                }
+            }
+            // Increment i.
+            unchecked {
+                ++i;
+            }
+        }
 
+        // Create a new array for the active strategies APRs.
+        aprs = new uint256[](activeCount);
+
+        // Assign index.
+        uint256 index = 0;
+
+        // Loop through all strategies ever added and collect APRs from active ones.
+        for (uint256 i = 1; i <= totalStrategies;) {
+            // Skip deleted strategies.
+            if (address(s_strategies[i]) != address(0)) {
+                // Read every strategy's current APR.
+                aprs[index] = s_strategies[i].currentAPR();
+                unchecked {
+                    ++index;
+                }
+            }
             // Used `unchecked` since overFlow is impossible here.
             unchecked {
                 ++i;

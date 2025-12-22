@@ -31,8 +31,14 @@ abstract contract StrategyTypes {
     /// @param amount The amount withdrawn.
     event Withdrawn(address indexed manager, address indexed to, uint256 amount);
 
-    /// @notice Emitted once the strategy manager sets the APR.
-    /// @param manager The strategy manager's address.
-    /// @param newAprScaled The new Apr that was set.
-    event APRSet(address indexed manager, uint256 newAprScaled);
+    /// @notice Emitted once the king simulates yield accumulation into the strategy.
+    /// @param amount The amount of token deposited by the king.
+    /// @param king The king's address.
+    event Accrued(uint256 amount, address indexed king);
+
+    /// @notice Emitted once the king sets the APR.
+    /// @param king The king's address.
+    /// @param oldAPR The strategy's old APR.
+    /// @param newApr The strategy's new Apr that was set.
+    event APRSet(address indexed king, uint256 oldAPR, uint256 newApr);
 }

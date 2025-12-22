@@ -14,7 +14,7 @@ pragma solidity ^0.8.30;
 import {IERC20} from "buildswithking-security/tokens/ERC20/interfaces/IERC20.sol";
 import {KingPausable} from "buildswithking-security/access/extensions/KingPausable.sol";
 import {IStrategy} from "../interfaces/IStrategy.sol";
-import {StrategyTypes} from "../Types/StrategyTypes.sol";
+import {StrategyTypes} from "../types/StrategyTypes.sol";
 import {Utils} from "../Utils.sol";
 
 contract CompoundStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
@@ -38,7 +38,7 @@ contract CompoundStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
         s_name = "COMPOUND";
 
         // Emit the event APRSet.
-        emit APRSet(msg.sender, _aprScaled);
+        emit APRSet(msg.sender, 0, _aprScaled);
     }
 
     // ===================================================== External Write Functions =====================================================
@@ -115,15 +115,22 @@ contract CompoundStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
         unchecked {
             s_totalAssets += amount;
         }
+
+        // Emit the event Accrued.
+        emit Accrued(amount, msg.sender);
     }
 
-    /// @notice Sets the strategy's APR.
+    /// @notice Sets the strategy's APR. Callable only by the King.
     /// @param _aprScaled The apr to be set.
     function setAPR(uint256 _aprScaled) external onlyKing {
+        // Read the old apr.
+        uint256 oldAPR = s_aprScaled;
+
+        // Assign new APR.
         s_aprScaled = _aprScaled;
 
         // Emit the event APRSet.
-        emit APRSet(msg.sender, _aprScaled);
+        emit APRSet(msg.sender, oldAPR, _aprScaled);
     }
 
     // =========================================================== External Read Functions ==============================================
