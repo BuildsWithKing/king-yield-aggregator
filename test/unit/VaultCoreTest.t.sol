@@ -121,8 +121,8 @@ contract VaultCoreTest is BaseTest {
         // Assert user1's token balance is equal to zero.
         assertEq(s_mockTokenTest.balanceOf(USER1), 0);
 
-        // Assert both are equal. (1000 = 1000).
-        assertEq(ONE_THOUSAND_MT, s_vaultCore.s_shares(USER1));
+        // Assert 1000 mock token is greater than user1's share (Due to the `1_000` minimum liquidity substraction). 
+        assertGt(ONE_THOUSAND_MT, s_vaultCore.s_shares(USER1));
 
         // Call the internal `depositAsUser2` helper function.
         _depositAsUser2();
@@ -130,8 +130,8 @@ contract VaultCoreTest is BaseTest {
         // Assert user2's share is equal to 1000.
         assertEq(s_vaultCore.s_shares(USER2), ONE_THOUSAND_SHARES);
 
-        // Assert the vault's total shares is equal to user1's plus user2's shares.
-        assertEq(s_vaultCore.s_totalShares(), s_vaultCore.s_shares(USER1) + s_vaultCore.s_shares(USER2));
+        // Assert the vault's total shares is greater than user1 + user2's shares.
+        assertGt(s_vaultCore.s_totalShares(), s_vaultCore.s_shares(USER1) + s_vaultCore.s_shares(USER2));
 
         // Assert the vault's balance is equal to 2000 mt tokens.
         assertEq(s_mockTokenTest.balanceOf(address(s_vaultCore)), ONE_THOUSAND_MT * 2);
@@ -153,8 +153,8 @@ contract VaultCoreTest is BaseTest {
         vm.prank(USER1);
         s_vaultCore.deposit(MINIMUM_FIRST_DEPOSIT);
 
-        // Assert user1's share is equal to 1e18.
-        assertEq(s_vaultCore.s_shares(USER1), MINIMUM_FIRST_DEPOSIT);
+        // Assert the deposit is greater than user1's share (Due to the `1_000` minimum liquidity substraction). 
+        assertGt(MINIMUM_FIRST_DEPOSIT, s_vaultCore.s_shares(USER1));
     }
 
     /// @notice Test to ensure only the first depositor is required to meet the minimum deposit criteria.
@@ -170,8 +170,8 @@ contract VaultCoreTest is BaseTest {
         // Assert user1's share is equal to 0.999e18.
         assertEq(s_vaultCore.s_shares(USER1), LESS_THAN_MINIMUM);
 
-        // Assert the vault's total shares is equal to user2's plus user1's shares.
-        assertEq(s_vaultCore.s_totalShares(), s_vaultCore.s_shares(USER2) + s_vaultCore.s_shares(USER1));
+        // Assert the vault's total shares is greater than user1 + user2's shares.
+        assertGt(s_vaultCore.s_totalShares(), s_vaultCore.s_shares(USER1) + s_vaultCore.s_shares(USER2));
     }
 
     /// @notice Test to ensure users can't deposit zero token.
@@ -204,14 +204,20 @@ contract VaultCoreTest is BaseTest {
 
     ///@notice Test to ensure users can withdraw exact or part deposit when no yield occured.
     function testWithdraw_Succeeds() public {
+        // Call the internal assign strategy manager helper function. 
+        _assignManager();
+
         // Emit the event ActiveStrategyChanged, prank and set active strategy as the admin.
         vm.expectEmit(true, true, true, false);
         emit ManagerTypes.ActiveStrategyChanged(0, 2);
         vm.prank(ADMIN);
         s_strategyManager.setActiveStrategy(2);
 
-        // Call the internal `_assignManagerAndDeposit` helper function.
-        _assignManagerAndDeposit();
+        // Call the internal `depositAsUser1` helper function.
+        _depositAsUser1();
+
+        // Call the internal `depositAsUser2` helper function.
+        _depositAsUser2();
 
         // Call the internal `_withdrawAsUser1` function.
         _withdrawAsUser1();
@@ -219,8 +225,8 @@ contract VaultCoreTest is BaseTest {
         // Assert user1's shares balance is equal to zero.
         assertEq(s_vaultCore.s_shares(USER1), 0);
 
-        // Assert user1's token balance is equal to 1000.
-        assertEq(s_mockTokenTest.balanceOf(USER1), ONE_THOUSAND_MT);
+        // Assert user1's token balance is less than or equal to 1000.
+        assertLe(s_mockTokenTest.balanceOf(USER1), ONE_THOUSAND_MT);
 
         // Assert user2's shares balance is equal to 1000.
         assertEq(s_vaultCore.s_shares(USER2), ONE_THOUSAND_SHARES);
@@ -275,9 +281,9 @@ contract VaultCoreTest is BaseTest {
         s_vaultCore.deposit(tenThousandBT);
 
         // Revert since user3 can't withdraw a bad token from the vault.
-        vm.expectRevert(abi.encodeWithSelector(Utils.TokenTransferFailed.selector, tenThousandBT));
+        vm.expectRevert(abi.encodeWithSelector(Utils.TokenTransferFailed.selector, tenThousandBT - MINIMUM_LIQUIDITY));
         vm.prank(USER3);
-        s_vaultCore.withdraw(tenThousandBT);
+        s_vaultCore.withdraw(tenThousandBT - MINIMUM_LIQUIDITY);
     }
 
     /// @notice Test to ensure withdraw never hits zero total shares.
@@ -289,7 +295,7 @@ contract VaultCoreTest is BaseTest {
         vm.prank(USER1);
         s_vaultCore.withdrawAll();
 
-        assertEq(s_vaultCore.s_totalShares(), 0);
+        assertEq(s_vaultCore.s_totalShares(), MINIMUM_LIQUIDITY);
     }
 
     /// @notice Test to ensure the vault can withdraw from the active strategy when balance is low.
@@ -309,8 +315,8 @@ contract VaultCoreTest is BaseTest {
         // Assert user2's shares balance is equal to 500 after withdrawal.
         assertEq(s_vaultCore.s_shares(USER2), FIVE_HUNDRED_SHARES);
 
-        // Assert user1's shares balance is equal to 1000.
-        assertEq(s_vaultCore.s_shares(USER1), ONE_THOUSAND_SHARES);
+        // Assert user1's shares balance is equal to 1000 substracted by minimum liquidity.
+        assertEq(s_vaultCore.s_shares(USER1), ONE_THOUSAND_SHARES - MINIMUM_LIQUIDITY);
 
         // Assert the vault total shares is equal to user1's shares + user2's shares.
         assertEq(s_vaultCore.s_totalShares(), ONE_THOUSAND_SHARES + FIVE_HUNDRED_SHARES);
@@ -343,8 +349,8 @@ contract VaultCoreTest is BaseTest {
         vm.prank(USER1);
         s_vaultCore.withdrawAll();
 
-        // Assert user1's token balance is equal to 1000.
-        assertEq(s_mockTokenTest.balanceOf(USER1), ONE_THOUSAND_MT);
+        // Assert user1's token balance is less than 1000.
+        assertLt(s_mockTokenTest.balanceOf(USER1), ONE_THOUSAND_MT);
     }
 
     /// @notice Test to ensure share price  remains stable without yield.

@@ -18,6 +18,9 @@ abstract contract StrategyTypes {
 
     /// @notice Records the apr scaled. APR * 1e18 (e.g 0.05e18 for 5%).
     uint256 internal s_aprScaled;
+    
+    /// @notice Records the strategy manager's address. 
+    address internal immutable i_strategyManager;
 
     // ====================================== Events ==========================================
     /// @notice Emitted once the strategy manager deposits token into the strategy.

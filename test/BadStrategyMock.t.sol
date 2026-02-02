@@ -87,7 +87,7 @@ contract BadStrategyMock is IStrategy, Utils {
     /// @notice Returns the current APR (scaled by 1e18) as reported by the strategy.
     /// @return The current APR reported by the strategy.
     function currentAPR() external pure override returns (uint256) {
-        return 100;
+        return 100e16;
     }
 
     /// @notice Returns the strategy's name.

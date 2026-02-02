@@ -31,6 +31,7 @@ It follows a clean separation of concerns across vault logic, strategy managemen
     - [Run tests](#run-tests)
     - [Check coverage](#check-coverage)
     - [Gas snapshot](#gas-snapshot)
+  - [Contract Deployment](#contract-deployment)
   - [License](#license)
   - [Author](#author)
   - [Acknowledgements](#acknowledgements)
@@ -94,6 +95,7 @@ All inter-module interactions occur through interfaces to reduce coupling.
 ## Folder Structure
 ```
 ├── src
+|   ├── KingYieldAggregatorUSD.sol
 │   ├── Rebalancer.sol
 │   ├── StrategyManager.sol
 │   ├── Utils.sol
@@ -209,6 +211,17 @@ forge coverage
 ```
 forge snapshot
 ```
+
+## Contract Deployment
+
+**Base Testnet** 
+- *Token Contract Address*: 0xa20Fd06FA93802c9906e82d02C774aa0a4110E25    
+- *VaultCore Contract Address*: 0xA9F97Fd2784d27fE09751C97181b80CD5CF110c5 [Base Verified](https://sepolia.basescan.org/address/0xA9F97Fd2784d27fE09751C97181b80CD5CF110c5) ✅  
+- *StrategyManager Contract Address*: 0x1E5435F1aCD56F0c8966889cdbF912296ED83db5 [Base Verified](https://sepolia.basescan.org/address/0x1E5435F1aCD56F0c8966889cdbF912296ED83db5) ✅
+- *Rebalancer's Contract Address*: 0xb97Fc4ba38a80F5De1f17c6a590bEF2694Bb35A3 [Base Verified](https://sepolia.basescan.org/address/0xb97Fc4ba38a80F5De1f17c6a590bEF2694Bb35A3) ✅  
+- *Aave Strategy Mock Contract Address*: 0xfc4f3524dB4Fc63bDA0a4DF278050fe4F58A6E4A [Base Verified](https://sepolia.basescan.org/address/0xfc4f3524dB4Fc63bDA0a4DF278050fe4F58A6E4A) ✅ 
+- *Aave Strategy Mock Contract Address 2*: 0x9015Ddf12594A7363777C858736e729bB3a72E9a [Base Verified](https://sepolia.basescan.org/address/0x9015Ddf12594A7363777C858736e729bB3a72E9a) ✅ 
+- *Compound Strategy Mock Contract Address*: 0x5620eb0A36FA9bF3E1A64D2b3bf68ad6DA6a9FCa [Base Verified](https://sepolia.basescan.org/address/0x5620eb0A36FA9bF3E1A64D2b3bf68ad6DA6a9FCa) ✅ 
 
 > Note: Remapping enabled in foundry.toml
 ```

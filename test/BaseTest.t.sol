@@ -6,11 +6,11 @@ pragma solidity ^0.8.30;
 /// @notice Created on the 10th of Dec, 2025.
 
 /**
- * @notice Imports Test from forge standard library, MockTokenTest, DummyContract, Types, Utils, VaultCore,
+ * @notice Imports Test from forge standard library, KingYieldAggregatorUSD, DummyContract, Types, Utils, VaultCore,
  *             StrategyManager, Rebalancer, AaveStrategyMock, CompoundStrategyMock contract and IERC20 interface.
  */
 import {Test} from "forge-std/Test.sol";
-import {MockTokenTest} from "./MockTokenTest.t.sol";
+import {KingYieldAggregatorUSD} from "../src/KingYieldAggregatorUSD.sol";
 import {DummyContract} from "./DummyContract.t.sol";
 import {ManagerTypes} from "../src/types/ManagerTypes.sol";
 import {StrategyTypes} from "../src/types/StrategyTypes.sol";
@@ -26,7 +26,7 @@ import {IERC20} from "buildswithking-security/tokens/ERC20/interfaces/IERC20.sol
 contract BaseTest is Test {
     // -------------------------------------------------- State Variables ----------------------------------
     /// @notice Records mock token test contract address.
-    MockTokenTest public s_mockTokenTest;
+    KingYieldAggregatorUSD public s_mockTokenTest;
 
     /// @notice Records dummy contract address.
     DummyContract public s_dummyContract;
@@ -56,15 +56,17 @@ contract BaseTest is Test {
     address internal constant USER3 = address(0x3);
 
     /**
-     * @notice Assigns s_aaveAprScaled, s_compoundAprScaled, STARTING_BALANCE, ETH_AMOUNT,
+     * @notice Assigns s_aaveAprScaled, s_compoundAprScaled, TOTAL_SUPPLY, STARTING_BALANCE, ETH_AMOUNT,
      *         MINIMUM_FIRST_DEPOSIT, LESS_THAN_MINIMUM, ONE_THOUSAND_MT, ONE_THOUSAND_SHARES,
      *            FIVE_HUNDRED_MT,FIVE_HUNDRED_SHARES and TEN_THOUSAND_MT.
      */
-    uint256 internal s_aaveAprScaled = 100;
-    uint256 internal s_compoundAprScaled = 200;
+    uint256 internal s_aaveAprScaled = 10e16;
+    uint256 internal s_compoundAprScaled = 20e16;
+    uint256 internal constant TOTAL_SUPPLY = 100_000_000e18;
     uint256 internal constant STARTING_BALANCE = 10 ether;
     uint256 internal constant ETH_AMOUNT = 1 ether;
     uint256 internal constant MINIMUM_FIRST_DEPOSIT = 1e18;
+    uint256 internal constant MINIMUM_LIQUIDITY = 1e18;
     uint256 internal constant LESS_THAN_MINIMUM = 0.9999e18;
     uint256 internal constant ONE_THOUSAND_MT = 1000e18;
     uint256 internal constant ONE_THOUSAND_SHARES = 1000e18;
@@ -75,8 +77,8 @@ contract BaseTest is Test {
     // =============================================== Setup Function =============================================
     /// @notice This function runs before every other function.
     function setUp() public {
-        // Create a new instance of MockTokenTest.
-        s_mockTokenTest = new MockTokenTest(KING);
+        // Create a new instance of KingYieldAggregatorUSD.
+        s_mockTokenTest = new KingYieldAggregatorUSD(KING, TOTAL_SUPPLY);
 
         // Create a new instance of DummyContractAddress.
         s_dummyContract = new DummyContract();
@@ -88,8 +90,8 @@ contract BaseTest is Test {
         s_vaultCore = new VaultCore(KING, ADMIN, address(s_mockTokenTest));
         s_strategyManager = new StrategyManager(KING, ADMIN, address(s_mockTokenTest), address(s_vaultCore));
         s_rebalancer = new Rebalancer(KING, ADMIN, address(s_strategyManager));
-        s_aaveStrategyMock = new AaveStrategyMock(address(s_mockTokenTest), s_aaveAprScaled);
-        s_compoundStrategyMock = new CompoundStrategyMock(address(s_mockTokenTest), s_compoundAprScaled);
+        s_aaveStrategyMock = new AaveStrategyMock(address(s_mockTokenTest), s_aaveAprScaled, address(s_strategyManager));
+        s_compoundStrategyMock = new CompoundStrategyMock(address(s_mockTokenTest), s_compoundAprScaled, address(s_strategyManager));
         vm.stopPrank();
 
         // Label KING, ZERO, ADMIN, USER1, USER2 & USER3.
@@ -149,16 +151,16 @@ contract BaseTest is Test {
         s_strategyManager.setActiveStrategy(1);
     }
 
-    /// @notice Deposits token to the vault as user1.
+    /// @notice Deposit tokens to the vault as user1.
     function _depositAsUser1() internal {
         // Emit the event Deposited, prank and deposit funds to the vault as user1.
         vm.expectEmit(true, true, true, false);
-        emit VaultTypes.Deposited(USER1, ONE_THOUSAND_MT, s_vaultCore.s_shares(USER1));
+        emit VaultTypes.Deposited(USER1, ONE_THOUSAND_MT, ONE_THOUSAND_MT - MINIMUM_LIQUIDITY);
         vm.prank(USER1);
         s_vaultCore.deposit(ONE_THOUSAND_MT);
     }
 
-    /// @notice Deposits token to the vault as user2.
+    /// @notice Deposit tokens to the vault as user2.
     function _depositAsUser2() internal {
         // Emit the event Deposited, prank and deposit funds to the vault as user2.
         vm.expectEmit(true, true, true, false);
@@ -167,16 +169,22 @@ contract BaseTest is Test {
         s_vaultCore.deposit(ONE_THOUSAND_MT);
     }
 
-    /// @notice Withdraws token from the vault as user1.
+    /// @notice Withdraw tokens from the vault as user1.
     function _withdrawAsUser1() internal {
+        // Read user1's shares. 
+        uint256 shares = s_vaultCore.s_shares(USER1);
+
+        // Assign expectedAssets and convert user1's shares. 
+        uint256 expectedAssets = s_vaultCore.convertToAssets(shares);
+
         // Emit the event Withdrawn, prank and withdraw funds from the vault as user1.
         vm.expectEmit(true, true, true, false);
-        emit VaultTypes.Withdrawn(USER1, ONE_THOUSAND_MT, s_vaultCore.s_shares(USER1));
+        emit VaultTypes.Withdrawn(USER1, expectedAssets, shares);
         vm.prank(USER1);
-        s_vaultCore.withdraw(ONE_THOUSAND_SHARES);
+        s_vaultCore.withdraw(shares);
     }
 
-    /// @notice Withdraws token from the vault as user2.
+    /// @notice Withdraw tokens from the vault as user2.
     function _withdrawAsUser2() internal {
         // Emit the event Withdrawn, prank and withdraw funds from the vault as user2.
         vm.expectEmit(true, true, true, false);
@@ -219,5 +227,19 @@ contract BaseTest is Test {
     function _postponeTimestamp() internal {
         // Postpone timestamp by 1 day.
         vm.warp(block.timestamp + 1 days);
+    }
+
+    // ======================================== Unit Test: KingYieldAggregatorUSD External Write Function ======================
+    /// @notice Test to ensure the king can burn tokens.
+    function testBurn_Succeeds() public {
+        // Prank as the king.
+        vm.prank(KING);
+        s_mockTokenTest.burn(ONE_THOUSAND_MT);
+
+        /**
+         * Assert the king's balance is equal to 99,995,000.
+         *     Transferred 2000 token to voter1 and voter 2, then burned 1000.
+         */
+        assertEq(s_mockTokenTest.balanceOf(KING), TOTAL_SUPPLY - (ONE_THOUSAND_MT * 3));
     }
 }

@@ -290,7 +290,7 @@ contract StrategyManagerTest is BaseTest {
         s_strategyManager.withdrawFromActive(ONE_THOUSAND_MT);
 
         // Assign oneHundred.
-        uint256 oneHundred = 100;
+        uint256 oneHundred = 100e16;
 
         // Withdraw all funds to the king's address.
         bad.withdrawAllTo(KING);
@@ -298,7 +298,7 @@ contract StrategyManagerTest is BaseTest {
         // Assert bad strategy's asset address is equal mock token's address.
         assertEq(address(bad.s_asset()), address(s_mockTokenTest));
 
-        // Assert bad strategy's current APR is equal 100.
+        // Assert bad strategy's current APR is equal 100e16.
         assertEq(bad.currentAPR(), oneHundred);
 
         // Assert bad strategy's name is equal "BadStrategyMock".
@@ -555,10 +555,10 @@ contract StrategyManagerTest is BaseTest {
         // Read the strategies APRs.
         uint256[] memory aprs = s_strategyManager.strategyAPRs();
 
-        // Assert the aprs of the first strategy (aave) is 100.
-        assertEq(aprs[0], 100);
+        // Assert the aprs of the first strategy (aave) is 10e16.
+        assertEq(aprs[0], 10e16);
 
-        // Assert the aprs of the second strategy (compound) is 200.
-        assertEq(aprs[1], 200);
+        // Assert the aprs of the second strategy (compound) is 20e16.
+        assertEq(aprs[1], 20e16);
     }
 }

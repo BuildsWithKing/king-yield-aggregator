@@ -20,11 +20,32 @@ contract CompoundStrategyMockTest is BaseTest {
         // Assert the contract's asset is equal to mock token.
         assertEq(address(s_compoundStrategyMock.s_asset()), address(s_mockTokenTest));
 
-        // Assert the contract's current APR is equal to 200.
-        assertEq(s_compoundStrategyMock.currentAPR(), 200);
+        // Assert the contract's current APR is equal to 20e16.
+        assertEq(s_compoundStrategyMock.currentAPR(), 20e16);
 
         // Assert the strategy's name is compound.
         assertEq(s_compoundStrategyMock.name(), "COMPOUND");
+    }
+
+    // ============================================ Unit Test: External Write Functions ====================================
+    /// @notice Test to ensure only the strategy manager address can deposit. 
+    function testDeposit_RevertsUnauthorizedAccess() public  {
+        // Approve asset as user2. 
+        vm.prank(USER2);
+        s_mockTokenTest.approve(address(s_compoundStrategyMock), ONE_THOUSAND_MT);
+
+        // Revert since user2 is an unauthorized depositor
+        vm.expectRevert(abi.encodeWithSelector(Utils.UnauthorizedAccess.selector,USER2));
+        vm.prank(USER2);
+        s_compoundStrategyMock.deposit(ONE_THOUSAND_MT);
+    }
+
+    /// @notice Test to ensure only the strategy manager address can withdraw to an address. 
+    function testWithdrawTo_RevertsUnauthorizedAccess() public  {
+        // Revert since user2 is an unauthorized caller. 
+        vm.expectRevert(abi.encodeWithSelector(Utils.UnauthorizedAccess.selector,USER2));
+        vm.prank(USER2);
+        s_compoundStrategyMock.withdrawTo(USER2, ONE_THOUSAND_MT);
     }
 
     // ========================================== Unit Test: King External Write Functions =================================
@@ -53,22 +74,22 @@ contract CompoundStrategyMockTest is BaseTest {
     /// @notice Test to ensure the king can set APR on the strategy.
     function testSetAPR_Succeeds() public {
         // Assign twoFifty.
-        uint256 twoFifty = 250;
+        uint256 twoFifty = 250e16;
 
         // Emit the event APRSet and set APR as the king.
         vm.expectEmit(true, true, true, false);
-        emit StrategyTypes.APRSet(KING, 100, twoFifty);
+        emit StrategyTypes.APRSet(KING, 20e16, twoFifty);
         vm.prank(KING);
         s_compoundStrategyMock.setAPR(twoFifty);
 
-        // Assert the contract's current APR is equal to 250.
+        // Assert the contract's current APR is equal to 250e16.
         assertEq(s_compoundStrategyMock.currentAPR(), twoFifty);
     }
 
     /// @notice Test to ensure only the king can set APR on the strategy.
     function testSetAPR_Reverts() public {
         // Assign twoFifty.
-        uint256 twoFifty = 250;
+        uint256 twoFifty = 250e16;
 
         // Revert since user3 is not the king.
         vm.expectRevert();

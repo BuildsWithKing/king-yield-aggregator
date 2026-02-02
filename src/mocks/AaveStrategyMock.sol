@@ -30,7 +30,8 @@ contract AaveStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
     /// @dev Sets the contract deployer as the king.
     /// @param _asset The token's contract address.
     /// @param _aprScaled The strategy's APR scaled.
-    constructor(address _asset, uint256 _aprScaled) KingPausable(msg.sender) {
+    /// @param _manager The strategy manager's address. 
+    constructor(address _asset, uint256 _aprScaled, address _manager) KingPausable(msg.sender) {
         // Assign asset.
         s_asset = IERC20(_asset);
 
@@ -40,14 +41,27 @@ contract AaveStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
         // Assign the token's name.
         s_name = "AAVE";
 
+        // Assign the strategy manager. 
+        i_strategyManager = _manager;
+
         // Emit the event APRSet.
         emit APRSet(msg.sender, 0, _aprScaled);
     }
 
-    // ===================================================== External Write Functions =====================================================
+    // ===================================================== Modifier =====================================================================
+    /// @notice Ensures only the strategy manager and king can call. 
+    /// @dev Restricts access to only the manager's and the king.
+    modifier onlyManagerOrKing() {
+        if(msg.sender != i_strategyManager && msg.sender != s_king) {
+            revert UnauthorizedAccess(msg.sender);
+        }
+        _;
+    }
+
+    // ================================================= King and Manager's External Write Functions =================================================
     /// @notice Deposits token to the strategy.
     /// @param amount The amount of token deposited.
-    function deposit(uint256 amount) external override validateAmount(amount) nonReentrant whenActive {
+    function deposit(uint256 amount) external override nonReentrant validateAmount(amount) whenActive {
         /**
          * Call the internal `_safeTransferFrom` helper function
          *     and transfer the amount from the caller to the strategy.
@@ -62,12 +76,12 @@ contract AaveStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
         // Emit the event Deposited.
         emit Deposited(msg.sender, amount);
     }
-
+    
     /// @notice Withdraws `amount` to the receiver's address.
     /// @param to The receiver's address.
     /// @param amount The `amount` to be withdrawn.
     /// @return The actual withdrawn amount.
-    function withdrawTo(address to, uint256 amount) external override nonReentrant whenActive returns (uint256) {
+    function withdrawTo(address to, uint256 amount) external override nonReentrant onlyManagerOrKing whenActive returns (uint256) {
         // Read the strategy's total asset.
         uint256 assets = s_totalAssets;
 
@@ -100,7 +114,7 @@ contract AaveStrategyMock is StrategyTypes, IStrategy, Utils, KingPausable {
     /// @notice Withdraws the caller's entire balance.
     /// @param to The receiver's address.
     /// @return The caller's entire balance.
-    function withdrawAllTo(address to) external override nonReentrant whenActive returns (uint256) {
+    function withdrawAllTo(address to) external override nonReentrant onlyManagerOrKing whenActive returns (uint256) {
         // Read the strategy's total asset.
         uint256 toWithdraw = s_totalAssets;
 

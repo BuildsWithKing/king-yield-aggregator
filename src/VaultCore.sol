@@ -39,6 +39,9 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
     /// @notice Records the token's minimum first deposit amount.
     uint256 public immutable i_minimumFirstDeposit;
 
+    /// @notice Records the minimum liquidity. 
+    uint256 private immutable i_minimumLiquidity;
+
     // ===================================================== Constructor =============================================================
     /// @notice Sets the king, admin and asset's address at deployment.
     /// @dev KingAccessControlLite is KingablePausable's parent contract. KingCheckAddressLib internally checks for zero admin's address.
@@ -63,6 +66,9 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
 
         // Assign the token minimum first deposit.
         i_minimumFirstDeposit = 10 ** decimals; // 1 full token.
+
+        // Assign the contract's minimum liquidity based on the token's decimals. 
+        i_minimumLiquidity = 10 ** decimals;
     }
 
     // =================================================== Internal Helper Function =================================================
@@ -196,7 +202,7 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
          */
         _safeTransferFrom(asset, msg.sender, address(this), amount);
 
-        // Calculate the actual amount of token received.
+        // Calculate the actual amount of token received (fee-on-transfer safe).
         uint256 actualReceived = asset.balanceOf(address(this)) - balanceBefore;
 
         // Read the strategy manager's address.
@@ -216,22 +222,29 @@ contract VaultCore is Utils, VaultTypes, KingablePausable {
 
         /**
          *  If this is the first deposit (no existing shares or the total assets is equal to 0),
-         *  the depositor receives shares equal to the actual amount received in the vault.
+         *  the depositor receives shares balance substracted by the minimum liquidity. 
          *
          */
         if (totalSharesBefore == 0 || tAssetsBefore == 0) {
             // Revert if the actual amount received is less than the minimum first deposit.
-            if (actualReceived < i_minimumFirstDeposit) {
+            if (actualReceived < i_minimumFirstDeposit ) {
                 revert MinimumDepositNotMet(actualReceived, i_minimumFirstDeposit);
             }
-            mintedShares = actualReceived;
+            
+            // Mint locked shares to the vault itself, add to total shares and mint remaining shares to the first depositor. 
+            unchecked {
+                s_shares[address(this)] = i_minimumLiquidity;
+                s_totalShares = i_minimumLiquidity;
+
+                mintedShares = actualReceived - i_minimumLiquidity;
+            }
 
             // Else `mintedShares` is equal to actual received multiplied by total shares before divided by total asset before.
         } else {
-            mintedShares = actualReceived * totalSharesBefore / tAssetsBefore;
+            mintedShares = (actualReceived * totalSharesBefore) / tAssetsBefore;
         }
 
-        // Add the `mintedShares` to the `totalShares` and to the caller's `shares`.
+        // Mint shares to the caller. 
         unchecked {
             s_totalShares += mintedShares;
             s_shares[msg.sender] += mintedShares;
